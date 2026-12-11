@@ -1,0 +1,249 @@
+{
+  "spec": "CKXK1",
+  "protoVer": 4,
+  "protoVerHex": "0x04",
+  "generatedAt": "2026-12-07T12:00:41.129Z",
+  "note": "冻结点：docs/ckx/CKX-K-协议-v0.4.md §3。任何实现必须逐字节复现 mHex；签名失败即实现不符合规范。Test seed 是公开常量，仅用于可复现向量，禁止用于真实身份。",
+  "encoding": {
+    "layout": "\"CKXK1\"(5B) ‖ 0x00 ‖ ver(1B) ‖ kind(1B) ‖ f(rpId) ‖ f(origin) ‖ f(credId) ‖ f(challenge) ‖ f(generation)",
+    "f": "u32BE(len(bytes(x))) ‖ bytes(x)",
+    "generation": "u64BE，放进 f() 故长度前缀恒为 0x00000008",
+    "signature": "Ed25519，签名对象为 M 的原始字节（不得先 base64 再签）",
+    "transportEncoding": "base64url（仅用于传输）"
+  },
+  "kinds": {
+    "enroll": "0x01",
+    "login": "0x02",
+    "revoke": "0x03"
+  },
+  "testKey": {
+    "seedHex": "4242424242424242424242424242424242424242424242424242424242424242",
+    "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+    "publicKeyBase64url": "IVL40Zt5HSRFMkLhXy6rbLfP-ntqXtMAl5YOBpiB2xI",
+    "pkcs8PrefixHex": "302e020100300506032b657004220420",
+    "spkiPrefixHex": "302a300506032b6570032100",
+    "warning": "TEST ONLY — never use in production"
+  },
+  "vectors": [
+    {
+      "id": "enroll-001",
+      "description": "首次注册（kind=0x01，challenge := nonce，generation=1）",
+      "input": {
+        "kind": 1,
+        "rpId": "app.example.com",
+        "origin": "https://app.example.com:443",
+        "credIdHex": "00112233445566778899aabbccddeeff",
+        "challengeHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "generation": 1
+      },
+      "generationIsBigInt": false,
+      "mHex": "434b584b310004010000000f6170702e6578616d706c652e636f6d0000001b68747470733a2f2f6170702e6578616d706c652e636f6d3a3434330000001000112233445566778899aabbccddeeff00000020000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f000000080000000000000001",
+      "mBytes": 126,
+      "signatureBase64url": "NXmQ1gJtkkPxIrYk9i_86mdvRZMbIfG0rh43e2en9d8aZAmtpHbPyAbC1Wqgbrgx-xN5sKmhkUGX5XIh_4IbDQ",
+      "signatureHex": "357990d6026d9243f122b624f62ffcea676f45931b21f1b4ae1e377b67a7f5df1a6409ada476cfc806c2d56aa06eb831fb1379b0a9a1914197e57221ff821b0d"
+    },
+    {
+      "id": "login-001",
+      "description": "登录断言（kind=0x02，独立 challenge，generation=1）",
+      "input": {
+        "kind": 2,
+        "rpId": "app.example.com",
+        "origin": "https://app.example.com:443",
+        "credIdHex": "00112233445566778899aabbccddeeff",
+        "challengeHex": "f0e0d0c0b0a090807060504030201000112233445566778899aabbccddeeff00",
+        "generation": 1
+      },
+      "generationIsBigInt": false,
+      "mHex": "434b584b310004020000000f6170702e6578616d706c652e636f6d0000001b68747470733a2f2f6170702e6578616d706c652e636f6d3a3434330000001000112233445566778899aabbccddeeff00000020f0e0d0c0b0a090807060504030201000112233445566778899aabbccddeeff00000000080000000000000001",
+      "mBytes": 126,
+      "signatureBase64url": "QR-KNLP-4rMPG_4VqPm6xwmjrss0MllSG0USMRoWXbFnJc91XRsdPBj0kv3CdCcb1miVkQ5q4wufEig2BRhJBw",
+      "signatureHex": "411f8a34b3fee2b30f1bfe15a8f9bac709a3aecb343259521b4512311a165db16725cf755d1b1d3c18f492fdc274271bd66895910e6ae30b9f12283605184907"
+    },
+    {
+      "id": "login-rotate-002",
+      "description": "换钥后的首次登录（generation=2）",
+      "input": {
+        "kind": 2,
+        "rpId": "app.example.com",
+        "origin": "https://app.example.com:443",
+        "credIdHex": "00112233445566778899aabbccddeeff",
+        "challengeHex": "f0e0d0c0b0a090807060504030201000112233445566778899aabbccddeeff00",
+        "generation": 2
+      },
+      "generationIsBigInt": false,
+      "mHex": "434b584b310004020000000f6170702e6578616d706c652e636f6d0000001b68747470733a2f2f6170702e6578616d706c652e636f6d3a3434330000001000112233445566778899aabbccddeeff00000020f0e0d0c0b0a090807060504030201000112233445566778899aabbccddeeff00000000080000000000000002",
+      "mBytes": 126,
+      "signatureBase64url": "60u9aUyxh-xxlBQBLABzWtZaqrJ9avpIWKBrwUcBuK6AGot4IRgfVHcCSqXYSkbiDFoZKkcrxpTwrTIUcs_VDA",
+      "signatureHex": "eb4bbd694cb187ec719414012c00735ad65aaab27d6afa4858a06bc14701b8ae801a8b7821181f5477024aa5d84a46e20c5a192a472bc694f0ad321472cfd50c"
+    },
+    {
+      "id": "login-port8443",
+      "description": "非默认端口（origin 必须显式含端口）",
+      "input": {
+        "kind": 2,
+        "rpId": "app.example.com",
+        "origin": "https://app.example.com:8443",
+        "credIdHex": "00112233445566778899aabbccddeeff",
+        "challengeHex": "f0e0d0c0b0a090807060504030201000112233445566778899aabbccddeeff00",
+        "generation": 1
+      },
+      "generationIsBigInt": false,
+      "mHex": "434b584b310004020000000f6170702e6578616d706c652e636f6d0000001c68747470733a2f2f6170702e6578616d706c652e636f6d3a383434330000001000112233445566778899aabbccddeeff00000020f0e0d0c0b0a090807060504030201000112233445566778899aabbccddeeff00000000080000000000000001",
+      "mBytes": 127,
+      "signatureBase64url": "is6EVNTy9vlaIRolKHAP8-MdFSqlhu3TaK2bcfb2Vvif7eljLhoqrgtdmzdVlX_qYBDPyb6BzSpCQ2CrvcW7DQ",
+      "signatureHex": "8ace8454d4f2f6f95a211a2528700ff3e31d152aa586edd368ad9b71f6f656f89fede9632e1a2aae0b5d9b3755957fea6010cfc9be81cd2a424360abbdc5bb0d"
+    },
+    {
+      "id": "login-gen-2pow53",
+      "description": "generation=9007199254740992（u64 边界，验证实现不得用 Number 截断）",
+      "input": {
+        "kind": 2,
+        "rpId": "app.example.com",
+        "origin": "https://app.example.com:443",
+        "credIdHex": "00112233445566778899aabbccddeeff",
+        "challengeHex": "f0e0d0c0b0a090807060504030201000112233445566778899aabbccddeeff00",
+        "generation": "9007199254740992"
+      },
+      "generationIsBigInt": true,
+      "mHex": "434b584b310004020000000f6170702e6578616d706c652e636f6d0000001b68747470733a2f2f6170702e6578616d706c652e636f6d3a3434330000001000112233445566778899aabbccddeeff00000020f0e0d0c0b0a090807060504030201000112233445566778899aabbccddeeff00000000080020000000000000",
+      "mBytes": 126,
+      "signatureBase64url": "3r4XgbRG1rbR9msWW7wcnPgx6FBXFK5aHIlWfHUUSSWIR2xF_tETaX0YbVM5ZCuSyb1KCA1ivAEsx3wFteS1BQ",
+      "signatureHex": "debe1781b446d6b6d1f66b165bbc1c9cf831e8505714ae5a1c89567c7514492588476c45fed113697d186d5339642b92c9bd4a080d62bc012cc77c05b5e4b505"
+    },
+    {
+      "id": "login-gen-u64max",
+      "description": "generation=18446744073709551615（u64 边界，验证实现不得用 Number 截断）",
+      "input": {
+        "kind": 2,
+        "rpId": "app.example.com",
+        "origin": "https://app.example.com:443",
+        "credIdHex": "00112233445566778899aabbccddeeff",
+        "challengeHex": "f0e0d0c0b0a090807060504030201000112233445566778899aabbccddeeff00",
+        "generation": "18446744073709551615"
+      },
+      "generationIsBigInt": true,
+      "mHex": "434b584b310004020000000f6170702e6578616d706c652e636f6d0000001b68747470733a2f2f6170702e6578616d706c652e636f6d3a3434330000001000112233445566778899aabbccddeeff00000020f0e0d0c0b0a090807060504030201000112233445566778899aabbccddeeff0000000008ffffffffffffffff",
+      "mBytes": 126,
+      "signatureBase64url": "_Dk2xojHQSkLMlAcYfjb1QZ-HcSb0yTwKIFZdDz-s7rnV5keqX0twPJ6LKC7BNn1aNYH-ryCrc0kb7ty2oaPAQ",
+      "signatureHex": "fc3936c688c741290b32501c61f8dbd5067e1dc49bd324f0288159743cfeb3bae757991ea97d2dc0f27a2ca0bb04d9f568d607fabc82adcd246fbb72da868f01"
+    },
+    {
+      "id": "revoke-001",
+      "description": "撤销确认（kind=0x03）",
+      "input": {
+        "kind": 3,
+        "rpId": "app.example.com",
+        "origin": "https://app.example.com:443",
+        "credIdHex": "00112233445566778899aabbccddeeff",
+        "challengeHex": "f0e0d0c0b0a090807060504030201000112233445566778899aabbccddeeff00",
+        "generation": 1
+      },
+      "generationIsBigInt": false,
+      "mHex": "434b584b310004030000000f6170702e6578616d706c652e636f6d0000001b68747470733a2f2f6170702e6578616d706c652e636f6d3a3434330000001000112233445566778899aabbccddeeff00000020f0e0d0c0b0a090807060504030201000112233445566778899aabbccddeeff00000000080000000000000001",
+      "mBytes": 126,
+      "signatureBase64url": "PW5fAFOF9Q6fZrZPuwUiR7_zX7LGkDuDkiTJHhwNWBH4NLSajHkXOtbkiA4R7wI9t095U_IFIjLwmgqwfAn_Dg",
+      "signatureHex": "3d6e5f005385f50e9f66b64fbb052247bff35fb2c6903b839224c91e1c0d5811f834b49a8c79173ad6e4880e11ef023db74f7953f2052232f09a0ab07c09ff0e"
+    }
+  ],
+  "rejectCases": {
+    "origin": [
+      {
+        "value": "https://app.example.com:0443",
+        "why": "端口前导零",
+        "expect": "reject"
+      },
+      {
+        "value": "https://[::1]:443",
+        "why": "IP 字面量（IPv6）",
+        "expect": "reject"
+      },
+      {
+        "value": "https://127.0.0.1:443",
+        "why": "IP 字面量（IPv4）",
+        "expect": "reject"
+      },
+      {
+        "value": "https://a.b@x.example.com:443",
+        "why": "userinfo",
+        "expect": "reject"
+      },
+      {
+        "value": "https://app.example.com.:443",
+        "why": "host 尾点",
+        "expect": "reject"
+      },
+      {
+        "value": "http://app.example.com:443",
+        "why": "非 https",
+        "expect": "reject"
+      },
+      {
+        "value": "https://app.example.com:443/path",
+        "why": "带路径",
+        "expect": "reject"
+      },
+      {
+        "value": "https://app.example.com:443?q=1",
+        "why": "带查询",
+        "expect": "reject"
+      },
+      {
+        "value": "HTTPS://app.example.com:443",
+        "why": "scheme 大小写（不得归一化放行）",
+        "expect": "reject"
+      }
+    ],
+    "bytes": {
+      "trailingByte": {
+        "mHex": "434b584b310004020000000f6170702e6578616d706c652e636f6d0000001b68747470733a2f2f6170702e6578616d706c652e636f6d3a3434330000001000112233445566778899aabbccddeeff00000020f0e0d0c0b0a090807060504030201000112233445566778899aabbccddeeff0000000008000000000000000100",
+        "expect": "reject"
+      },
+      "truncated": {
+        "mHex": "434b584b310004020000000f6170702e6578616d706c652e636f6d0000001b68747470733a2f2f6170702e6578616d706c652e636f6d3a3434330000001000112233445566778899aabbccddeeff00000020f0e0d0c0b0a090807060504030201000112233445566778899aabbccddeeff000000000800000000000000",
+        "expect": "reject"
+      }
+    },
+    "crossPurpose": {
+      "description": "enroll-001 的签名不得通过 login 校验（kind 必须参与字节）",
+      "signatureOf": "enroll-001",
+      "expect": "reject"
+    },
+    "answerability": {
+      "description": "credId 必须恰为 16B、pub 恰为 32B；解码长度不符必须拒绝",
+      "cases": [
+        {
+          "field": "credId",
+          "length": 15,
+          "expect": "reject"
+        },
+        {
+          "field": "credId",
+          "length": 17,
+          "expect": "reject"
+        },
+        {
+          "field": "pub",
+          "length": 31,
+          "expect": "reject"
+        },
+        {
+          "field": "pub",
+          "length": 33,
+          "expect": "reject"
+        }
+      ]
+    }
+  },
+  "selfCheck": {
+    "reencodedAndVerified": [
+      "enroll-001",
+      "login-001",
+      "login-rotate-002",
+      "login-port8443",
+      "login-gen-2pow53",
+      "login-gen-u64max",
+      "revoke-001"
+    ],
+    "crossPurposeRejected": true
+  }
+}

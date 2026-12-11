@@ -1,0 +1,51 @@
+{
+  "name": "@cryptokey/ckxk",
+  "version": "0.1.0",
+  "protoVer": 4,
+  "builtAt": "2026-12-10T16:46:23.768Z",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "note": "静态 ESM 直出：无需 npm 安装。Node >= 20 或现代浏览器（WebCrypto Ed25519）。",
+  "files": {
+    "ckxk.esm.js": {
+      "bytes": 9772,
+      "sha256": "614d47a2d4f6fe7e1c2a5a72f32d139f114386209ebbbe72cb6facf5777e27eb",
+      "sha384": "sha384-JsklK+GR4Iy05KFGNQ9CrY5TTCKWWas5KR0+j26Ur5u8rVUyzRi/zRyuHuJ+aNfB",
+      "url": "/ckx/key/sdk/ckxk.esm.js"
+    },
+    "ckxk.d.ts": {
+      "bytes": 4161,
+      "sha256": "74285d1bf087f4c1dcea9b57f83e03b84f5069378816e6afa5be31761d96e458",
+      "sha384": "sha384-Yndmp7daqujzwlNepQ4YgLFFv2UBjR9VQ/ilO3rfHjPY9sf8OjjhlGFZNSSXE938",
+      "url": "/ckx/key/sdk/ckxk.d.ts"
+    }
+  },
+  "exports": [
+    "CkxkError",
+    "ENVELOPE_MAGIC",
+    "KIND",
+    "MAGIC",
+    "PROTO_VER",
+    "assertOrigin",
+    "base32",
+    "buildEnvelope",
+    "buildM",
+    "importPrivateKeyPkcs8",
+    "importPublicKey",
+    "parseM",
+    "publicKeyFingerprint",
+    "signEnrollment",
+    "signEnvelope",
+    "signLogin",
+    "signM",
+    "signRevoke",
+    "verifyAssertion",
+    "verifyEnrollment",
+    "verifyEnvelope",
+    "verifyM"
+  ],
+  "docs": "/ckx/key/rp.md",
+  "vectors": "/ckx/key/vectors/ckxk-v1.json"
+}

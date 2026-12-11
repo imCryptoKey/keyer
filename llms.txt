@@ -1,0 +1,26 @@
+# CryptoKey.im Keyer (CKX-K)
+
+> Passwordless key login for websites. Private key stays on the user's device; the server stores an
+> Ed25519 public key. Protocol family: CKX-K. SDK prefix: ckxk. This repo is the integration kit only.
+
+## Canonical URLs
+
+- Integration guide (bilingual, canonical): https://cryptokey.im/ckx/key/rp.md
+- Protocol: https://cryptokey.im/ckx/key/spec.md
+- QR / envelope wire format: https://cryptokey.im/ckx/key/payloads.md
+- Pitfalls: https://cryptokey.im/ckx/key/pitfalls.md
+- SDK: https://cryptokey.im/ckx/key/sdk/ckxk.esm.js
+- SDK manifest (hashes): https://cryptokey.im/ckx/key/sdk/MANIFEST.json
+- Self-test tool: https://cryptokey.im/ckx/key/tools/ckxk-selftest.mjs
+- Keyer app: https://cryptokey.im/key/
+- English docs for models: https://cryptokey.im/ckx/key/llms.en.txt
+
+## Not this product
+
+- CKX exchange format (encrypted / stego payloads): https://cryptokey.im/ckx/guide/ · https://github.com/imCryptoKey/ckx
+- `ckxk` = Keyer (login). `ckx` = exchange format. Do not mix.
+
+## Limits
+
+- No claim of Passkey/WebAuthn equivalence. No claim of absolute security.
+- Web app source, backend Functions, admin console, Keyer client and license issuance are private.

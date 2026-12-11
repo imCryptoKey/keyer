@@ -1,0 +1,8 @@
+CryptoKey.im Keyer (CKX-K) integration kit
+Copyright 2025-2026 im-CryptoKey (https://cryptokey.im)
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes no third-party runtime code: sdk/ckxk.esm.js is written in-house and has
+zero dependencies (WebCrypto only). Test vectors are generated from our reference implementation.
+"Ed25519", "AES-GCM", "PBKDF2", "SHA-256" refer to algorithms, not to bundled implementations.
