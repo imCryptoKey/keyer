@@ -51,6 +51,51 @@ Two implementation notes that matter more than they look:
 A `keyer`-only account can only leave that state by re-enrolling TOTP through a recovery flow, or by
 creating a new account. Say so in the UI before the user commits — not afterwards.
 
+## 2.1 Disabling a method is a destructive act, so re-authenticate for it
+
+Every transition that removes a method is a write to the account's *survivability*, so treat it as a
+fresh authentication instead of a settings toggle:
+
+- **Require the current TOTP code at the moment of the switch.** Not a password, not a checkbox —
+  the live 6-digit code. For a `keyer`-only account there is no code to check, so that direction has
+  to be proved by a signature from the key being revoked.
+- **Refuse the request when the proof is missing**, with distinct codes so the UI can explain
+  (`CONFIRM_CODE_REQUIRED` vs `TOTP_INVALID`) instead of one generic "save failed".
+- **A boolean acknowledgement alone is worthless** (a script sets it in one line). Keep it for the
+  irreversible-seed case as a second gate, never as the only gate.
+- **The last method is allowed to be removed, but only on purpose.** Do not "protect" the user by
+  hard-refusing it: the people who reach that button will conclude the app is broken and file a
+  ticket. Make it explicit instead (red panel, a countdown that keeps the confirm button disabled
+  for a few seconds, then the code).
+
+## 2.2 `none`: the account exists but cannot sign in
+
+Removing the last method lands the account in a fourth state, `none`. It is not `deleted` and it is
+not an error state:
+
+| What | After `none` |
+| --- | --- |
+| credential | `revoked`, reason `account_destroyed`; active pointer cleared, generation bumped |
+| TOTP seed | **deleted** (not blanked) |
+| recovery codes | **deleted** — leaving them is a backdoor: a code buys a new key and the login is back |
+| account record | kept: nickname, plan, orders, licences, `destroyed_at` timestamp |
+| nickname | still owned by this account; do not free it for reuse |
+| sign-in | by code → a dedicated `account_locked` (403), not "wrong code"; by key → no active credential |
+| recovery | operator action only |
+
+Two rules about how you *talk* about `none`:
+
+1. **The UI must not advertise the operator path.** Say "this account can no longer sign in", full
+   stop. Telling the user "support can restore it" turns a deliberate, irreversible act into an
+   invitation to ask support to undo it.
+2. **The operator path must actually exist** — or `none` becomes data loss. In our console it is a
+   "rebind authenticator" action that mints a fresh seed, clears `key_only`, restores an `auth_mode`
+   that matches whether an active credential is left, and clears `destroyed_at`.
+
+Write the deletion of recovery codes *after* the credential revoke succeeds, in the same request, and
+audit the whole thing (`keylogin.destroy`) — otherwise you cannot answer "did this user self-destruct
+or was it a bug?".
+
 ## 3. Where users enter this state
 
 Registration and the account panel are two doors to the same setting, and they must not disagree:
