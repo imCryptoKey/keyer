@@ -9,6 +9,25 @@ Read this if you want to answer: *"can we ship our own authenticator instead of 
 cryptokey.im?"* — **Yes.** That is the point of publishing the protocol, the frozen test vectors and
 the conformance harness. What you build is up to you; nothing here is a hosted service.
 
+### First, the path we recommend
+
+**Platforms that just need key login should point users at `https://cryptokey.im/key/` and scan.** It
+is a signed, offline-capable PWA; the user's key never leaves their device and you never touch it. For
+most integrators this is the whole job — you accept CKX-K assertions on your server
+([`QUICKSTART.md`](QUICKSTART.md)) and the client side is somebody else's problem.
+
+Building your own client is a **different, larger** commitment: you take custody of private keys,
+recovery codes and the upgrade path. Nothing here lowers that bar — this document is a specification,
+not a shortcut. Concretely:
+
+- We do **not** ship the reference Keyer's application source. You get the protocol, the frozen
+  vectors, the conformance harness, the browser-safe SDK and a runnable sample RP — not the PWA.
+- "It works with our server" is not a claim we can make for you. If your client matches the vectors
+  and the six pieces below, it interoperates; if it does not, it silently produces credentials nobody
+  can verify. Test with `ckxk-selftest.mjs --vectors` before you ship.
+- Interop is one-directional and unforgiving: a Keyer built against a *different* `M` layout is not
+  "95% compatible", it is a different protocol. Match the bytes.
+
 ---
 
 ## 1. What this repository gives you

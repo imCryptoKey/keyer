@@ -118,7 +118,7 @@ var ORIGIN_RE = /^https:\/\/([^/?#@:]+)(?::(\d{1,5}))?$/;
 function assertOrigin(origin, rpId) {
   if (typeof origin !== "string") throw new CkxkError("CKXK_BAD_ORIGIN");
   if (!isAscii(origin)) throw new CkxkError("CKXK_BAD_ORIGIN");
-  if (origin !== origin.toLowerCase() && !origin.startsWith("https://")) throw new CkxkError("CKXK_BAD_ORIGIN");
+  if (origin !== origin.toLowerCase()) throw new CkxkError("CKXK_BAD_ORIGIN");
   const m = ORIGIN_RE.exec(origin);
   if (!m) throw new CkxkError("CKXK_BAD_ORIGIN");
   const [, host, portStr = "443"] = m;

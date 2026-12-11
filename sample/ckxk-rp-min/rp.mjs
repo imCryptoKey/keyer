@@ -28,10 +28,11 @@ const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const unb64u = (str) => Buffer.from(String(str || ''), 'base64url');
 
 /**
- * @param {{rpId: string, origin: string, label?: string}} opts
+ * @param {{rpId: string, origin: string, label?: string, log?: (reason: string) => void}} opts
  *   origin 选定一种写法（带/不带 :443）后**永不变形**：载荷、M、信封三处逐字符相同。
+ *   log 是**服务端日志**回调：细分失败原因只走这里，绝不进响应体（见下方 reject）。
  */
-export async function createRp({ rpId, origin, label = 'ckxk-rp-min' }) {
+export async function createRp({ rpId, origin, label = 'ckxk-rp-min', log = () => {} }) {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   // SDK 走 WebCrypto：把 Node KeyObject 转成 PKCS#8 DER 再导入（私钥只在内存）
   const rpPriv = await importPrivateKeyPkcs8(new Uint8Array(privateKey.export({ type: 'pkcs8', format: 'der' })));
@@ -45,6 +46,18 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min' }) {
   const account = { userId: 'demo', activeCredId: null, generation: 0 };
 
   const activeCred = () => (account.activeCredId ? creds.get(account.activeCredId) : null);
+
+  /**
+   * 对外统一失败（**唯一**的断言失败出口）：
+   *   - 账号 oracle：`CKXK_CRED_UNKNOWN` / `CKXK_CRED_REVOKED` / `CKXK_STALE_GENERATION` 一旦分开返回，
+   *     攻击者就能拿一个 `credId` 探出「存在 / 已被撤销」，等于账号凭据枚举口（见 rp.md §9）。
+   *   - 所以响应体永远只有一个 `CKXK_ASSERTION_INVALID`（401），细分原因只进 `log()`（服务端日志）。
+   *   - 日志里只写**原因词**，不写 credId / 签名 / 公钥 / challenge（pitfalls §12）。
+   */
+  const reject = (reason) => {
+    log(`assertion rejected: ${reason}`);
+    return { ok: false, code: 'CKXK_ASSERTION_INVALID' };
+  };
 
   const newSid = () => {
     const sid = randomBytes(32);
@@ -121,6 +134,8 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min' }) {
   /* ------------------------------------------------------------ login */
 
   async function loginPayload() {
+    // 载荷端点只看**本会话账号**的当前凭据（不接收客户端 credId），所以回 404 不构成枚举口；
+    // 一旦有客户端可控 credId 参与，就只能回统一的 CKXK_ASSERTION_INVALID（见 reject）。
     const cred = activeCred();
     if (!cred || cred.status !== 'active') return { ok: false, code: 'CKXK_CRED_UNKNOWN' };
 
@@ -156,16 +171,16 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min' }) {
     if (resp.alg && resp.alg !== 'ed25519') return { ok: false, code: 'CKXK_UNSUPPORTED_ALG' };
 
     const cred = creds.get(chal.credId);
-    if (!cred) return { ok: false, code: 'CKXK_CRED_UNKNOWN' };
-    if (cred.status !== 'active') return { ok: false, code: 'CKXK_CRED_REVOKED' };
-    if (cred.credId !== account.activeCredId) return { ok: false, code: 'CKXK_CRED_REVOKED' };
+    if (!cred) return reject('cred_unknown');                 // 内部：credId 从未登记
+    if (cred.status !== 'active') return reject('cred_revoked'); // 内部：已被撤销
+    if (cred.credId !== account.activeCredId) return reject('cred_superseded'); // 内部：已被换钥取代
 
     const r = await verifyAssertion({
       publicKeyRaw: cred.pub, credId: unb64u(cred.credId), rpId, origin,
       challenge: chal.challenge, generation: cred.generation,
       signature: unb64u(resp.sig), expectKind: 0x02,
     });
-    if (!r.ok) return { ok: false, code: 'CKXK_ASSERTION_INVALID' };
+    if (!r.ok) return reject(r.code || 'signature_invalid');
 
     return { ok: true, userId: account.userId, generation: cred.generation, session: 'demo-session' };
   }
@@ -174,6 +189,8 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min' }) {
 
   async function revokePayload({ credId } = {}) {
     const cred = credId ? creds.get(credId) : activeCred();
+    // 「从未登记」与「已撤销」合并成同一个码（本页是强认证会话内的自己账号操作，但仍不区分）；
+    // 对外响应里只有一个 CKXK_CRED_UNKNOWN，细分原因不进响应体。
     if (!cred || cred.status !== 'active') return { ok: false, code: 'CKXK_CRED_UNKNOWN' };
 
     const sid = randomBytes(32);
@@ -204,14 +221,14 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min' }) {
     if (!chal) return { ok: false, code: 'CKXK_INVALID_CHALLENGE' };
 
     const cred = creds.get(chal.credId);
-    if (!cred) return { ok: false, code: 'CKXK_CRED_UNKNOWN' };
+    if (!cred) return reject('revoke_cred_unknown');
 
     const r = await verifyAssertion({
       publicKeyRaw: cred.pub, credId: unb64u(cred.credId), rpId, origin,
       challenge: chal.challenge, generation: cred.generation,
       signature: unb64u(resp.sig), expectKind: 0x03,
     });
-    if (!r.ok) return { ok: false, code: 'CKXK_ASSERTION_INVALID' };
+    if (!r.ok) return reject(r.code || 'revoke_signature_invalid');
 
     cred.status = 'revoked';
     // 条件写：只有指针仍指向这把才清（pitfalls §7）

@@ -170,11 +170,23 @@ if (!r.ok) return fail(401, 'CKXK_ASSERTION_INVALID');
 | --- | --- | --- |
 | 400 | `CKXK_INVALID_CHALLENGE` | challenge / `sid` missing, expired, used, or not matching `credId` |
 | 400 | `CKXK_UNSUPPORTED_ALG` | the client's `alg` is outside your supported set |
-| 401 | `CKXK_ASSERTION_INVALID` | signature did not verify (do not narrow the reason) |
-| 403 | `CKXK_CRED_REVOKED` | credential already revoked |
-| 404 | `CKXK_CRED_UNKNOWN` | `credId` was never registered |
+| 401 | `CKXK_ASSERTION_INVALID` | signature did not verify — **also covers** unknown / revoked / superseded credentials (see below) |
 | 409 | `CKXK_STALE_GENERATION` | generation behind — probably rotated elsewhere |
 | 429 | `CKXK_RATE_LIMITED` | over limit / locked out |
+
+### One failure code, on purpose
+
+Every "this assertion does not prove a live credential" outcome returns **the same**
+`401 CKXK_ASSERTION_INVALID`: unknown `credId`, revoked credential, superseded credential, bad signature.
+The reason belongs in your server log, never in the response.
+
+Why: `credId` is attacker-chosen input. If `404` meant "no such credential" and `403` meant
+"revoked", anyone could walk the id space and learn which accounts exist and which devices were
+recently unlinked. The only place a distinct code is fine is an endpoint that takes **no client-supplied
+`credId`** (e.g. "list my credentials"), where there is nothing to probe.
+
+The one thing you *should* surface is UX: if the user's own key was just revoked on another device, tell
+them in your UI — you know it from that session, not from a distinguishable error code.
 
 ## What you may and may not claim
 

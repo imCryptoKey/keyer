@@ -280,11 +280,19 @@ JSON.stringify({ ckxk: 'revoke', v: 4, rpId: RP_ID, origin: ORIGIN, algs: ['ed25
 |---|---|---|
 | 400 | `CKXK_INVALID_CHALLENGE` | challenge/sid 不存在 / 过期 / 已用 / 与 `credId` 不匹配 |
 | 400 | `CKXK_UNSUPPORTED_ALG` | 客户端回传的 `alg` 不在你的支持集里 |
-| 401 | `CKXK_ASSERTION_INVALID` | 验签失败（**不要**区分签名错/挑战错/账号错/origin 错） |
-| 403 | `CKXK_CRED_REVOKED` | 凭据已撤销 |
-| 404 | `CKXK_CRED_UNKNOWN` | `credId` 从未登记 |
-| 409 | `CKXK_STALE_GENERATION` | 代次落后（可能已在别处换钥） |
+| 401 | `CKXK_ASSERTION_INVALID` | 验签失败 **以及一切凭据态失败**（从未登记 / 已撤销 / 已被换钥 supersede）—— **不要**区分原因 |
+| 409 | `CKXK_STALE_GENERATION` | 载荷里带了明确的代次且落后（你的 UI 已经知道是哪把钥时的纯 UX 提示；无此需求就别发） |
 | 429 | `CKXK_RATE_LIMITED` | 超限 / 失败锁定 |
+
+**断言失败路径没有 403 `CKXK_CRED_REVOKED`、也没有 404 `CKXK_CRED_UNKNOWN`**。这两个值只能出现在你的**服务端日志**里：
+收 `login-resp` / `revoke-resp` 时，`credId` 查不到、`status='revoked'`、或不是当前 `activeCredId`，
+对外都是 `401 CKXK_ASSERTION_INVALID`。一旦分开返回，攻击者能用一个 `credId` 探出「存在 / 被撤销」，
+等于送一个账号凭据枚举口——同一类错误也出现在「你已经有一把钥匙」上（见 §6.1）。
+可参考示例实现 `ckxk-rp-min` 的 `rp.mjs`：`reject('cred_revoked')` 只写日志，响应体只有一个通用码。
+
+例外（唯一）：**载荷端点**（`payload {action:'login'|'revoke'}`）可以回 `404 CKXK_CRED_UNKNOWN`，
+意思是「**你自己这个会话的账号**当前没有可用凭据」。它只读你自己的账号、不接收客户端的 `credId` 作“存在性”判定，
+所以不构成枚举口；但也别把它用在断言回传路径上。
 
 **红线**：不要把 challenge、签名、公钥、`sid` 写进访问日志、错误上报、URL 参数或第三方分析。
 本站踩过的坑（会导致「签名对了却一直失败」）：`createdAt` 存成 ISO 字符串、TTL 与核销寿命不成对、KV 终一致性不回读、并发双认领 —— 逐条见 `pitfalls.md`。

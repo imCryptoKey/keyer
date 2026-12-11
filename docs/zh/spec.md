@@ -68,13 +68,15 @@ f(x) = u32BE(len(bytes(x))) ‖ bytes(x)      # 长度按**编码后字节**计�
 
 ### 3.2 `origin` 规范式（唯一可接受形式）
 ```
-https://<punycode 小写 host>:<port>
+https://<punycode 小写 host>[:<port>]
 ```
-- 强制 `https`；端口可省略（省略即 443），显式写出时必须是 `1–65535` 十进制、**无前导零**（`0443` 拒绝）；无尾斜杠；无路径/查询/片段。
+- 强制 `https`；**端口可省略（省略即 443）**，显式写出时必须是 `1–65535` 十进制、**无前导零**（`0443` 拒绝）；无尾斜杠；无路径/查询/片段。
+  - 等价口径：`https://app.example.com` ≡ `https://app.example.com:443`。**语义等价，字节不互通**：
+    你选定一种写法后，载荷、`M`、F1 信封三处必须**逐字节相同**（只差一个 `:443` 就是签名失败）。
   - 变更记（2026-12-08）：原 v0.4 要求「端口必须显式写出」，实测站点几乎都写 `https://example.com`，导致真实接入失败率极高；现放宽为可选端口，向量 `https://app.example.com` 由「拒绝」改为「接受」。
 - host 必须是**非空合法 DNS A-label**：小写、无尾点、禁止 `userinfo`（`@`）、**IP 字面量含 IPv6 一律拒绝**；IDN 先转 punycode。
-- 例：`https://app.example.com:443` ✅；`https://app.example.com` ❌（缺端口）；`https://app.example.com:0443` ❌；`https://[::1]:443` ❌；`https://a.b@x.com:443` ❌。
-- **不做任何归一化后放行**：不合法即拒。
+- 例：`https://app.example.com` ✅（≡ `:443`）；`https://app.example.com:443` ✅；`https://app.example.com:0443` ❌（前导零）；`https://app.example.com.:443` ❌（尾点）；`https://[::1]:443` ❌；`https://a.b@x.com:443` ❌。
+- **不做任何归一化后放行**：不合法即拒；`https://APP.example.com` 与 `HTTPS://app.example.com` 都拒绝（不替你转小写）。
 
 ### 3.3 算法
 签名算法固定 **Ed25519**（`M`/信封字节不含算法字段，域分离靠 `CKXK1` + `ver` + `kind` + `0x00`）。
@@ -170,18 +172,37 @@ https://<punycode 小写 host>:<port>
 ---
 
 ## 8. RP SDK（零依赖，目标 20 行）
+
+> 参考实现**没有发布到 npm**：`npm view @cryptokey/ckxk` → 404，`@cryptokey/ckxk-server` 从来不存在。
+> 请用站点直出的 ESM：`https://cryptokey.im/ckx/key/sdk/ckxk.esm.js`（类型 `ckxk.d.ts`，哈希 `sdk/MANIFEST.json`），
+> 或 clone 仓库取 `src/index.js`。本包未发布 npm，请勿写 `npm i @cryptokey/...`。
+
 ```js
-import { ckxk } from '@cryptokey/ckxk-server';
-const reg  = ckxk.registration({ rpId, origin, sid, nonce });      // 生成 QR payload
-const check= ckxk.verifyRegistration(reg, resp);                    // 校验 M 字节 + 用途 + TTL + 指纹
-const ok   = ckxk.verifyAssertion({ rpId, origin, challenge, credId, assertion, generation, publicKey });
+import {
+  buildM, parseM, assertOrigin, buildEnvelope, signEnvelope, verifyEnvelope,
+  signEnrollment, verifyEnrollment, verifyAssertion, publicKeyFingerprint, base32, CkxkError,
+} from 'https://cryptokey.im/ckx/key/sdk/ckxk.esm.js';
+
+// 出载荷：先钉死 origin（选定写法后永不变形），再签信封
+assertOrigin(origin, rpId);                       // 不合规当场抛 CkxkError
+const { signature: envSig } = await signEnvelope(rpPrivateKey, { kind: 0x01, origin, challenge: nonce, sid });
+const m = buildM({ kind: 0x02, rpId, origin, credId, challenge, generation });  // 存库，验签只认这份字节
+
+// 收断言：verifyAssertion 内部重建 M 并逐字节比对，失败一律只对外回一个错误码
+const r = await verifyAssertion({ publicKeyRaw, credId, rpId, origin, challenge, generation, signature, expectKind: 0x02 });
+if (!r.ok) return fail(401, 'CKXK_ASSERTION_INVALID');
 ```
-SDK MUST 提供：规范 origin 构造、`M` 重建与严格长度校验、一次性核销、活动公钥+代次查询钩子、限速建议。
+
+库 MUST 提供：规范 origin 校验（含端口可选）、`M` 重建与严格长度校验、信封签名/验签、指纹。
+一次性核销、活动公钥+代次查询、限速**属于你的存储层**，库不替你做。
 
 ---
 
 ## 9. 错误码
 `CKXK_INVALID_CHALLENGE`｜`CKXK_ASSERTION_INVALID`｜`CKXK_CRED_REVOKED`｜`CKXK_CRED_UNKNOWN`｜`CKXK_STALE_GENERATION`｜`CKXK_UNSUPPORTED_ALG`（v0.5，回传声明了 RP 不接受的签名算法）｜`CKXK_BACKUP_WEAK_KDF`｜`CKXK_BACKUP_INTEGRITY`｜`CKXK_TRANSPORT_DENIED`
+
+**对外口径**：`CKXK_CRED_REVOKED` 与 `CKXK_CRED_UNKNOWN` 只是**服务端内部 / 日志**里的细分原因，
+对客户端响应必须合并成 `CKXK_ASSERTION_INVALID`（401）；否则「这个 credId 存在 / 已被撤销」就成了账号凭据探测口（见 §11、`rp.md` §9）。
 
 ---
 
@@ -194,12 +215,12 @@ SDK MUST 提供：规范 origin 构造、`M` 重建与严格长度校验、一�
 
 ## 11. 测试向量（冻结后写码）
 1. `M` 十六进制固定向量（两端必须逐字节一致）；边界：字段 254/255/256/65535/65536 字节、截断、尾随字节各 1 例
-2. `origin` 规范式：缺端口、大写、尾斜杠、带路径、IDN、非 https 各 1 例（全部拒绝）
+2. `origin` 规范式：大写、尾斜杠、带路径、带查询、IDN、非 https 各 1 例（全部拒绝）；**缺端口必须接受**（省略 ≡ 443，与 `:443` 同语义）
 3. 跨用途（0x01↔0x02）、跨 rpId、跨 credId、错 `generation`：必须失败
 4. challenge 重放 / 过期 / 并发双提交：只成功一次
 5. 备份：篡改 1B → INTEGRITY；iters=1/10^9 → 拒绝且不进 KDF；断电模拟 → 零部分写入；等量旧库 + 低 generation → 拒绝
 6. 恢复即换钥：旧公钥在 RP 撤销后断言必须失败；撤销前并发授权必须串行化
 7. 断网冷启动 0 请求；`file://` 仅 F1；镜像产物签名校验失败必须拒绝加载
 8. **完整十六进制向量**：注册 `M`、登录 `M` 各给出全长 hex（含 5B `CKXK1`、`PROTO_VER=0x04`），两端逐字节比对
-9. `origin` 拒绝集：缺端口/前导零端口/IP 字面量(含 IPv6)/userinfo/尾点/非 https/带路径，各 1 例
+9. `origin` 拒绝集：前导零端口/IP 字面量(含 IPv6)/userinfo/尾点/非 https/带路径/大写 host，各 1 例；接受集：省略端口、显式 `:443`、非默认端口
 10. 账号级唯一活动钥：已有 active 时用新 `credId` 首注必须被拒或改走换钥流程

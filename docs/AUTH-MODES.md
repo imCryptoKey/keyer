@@ -10,6 +10,11 @@ We run this design in production at `https://cryptokey.im` (`/key/` and the acco
 published as a **reference instance**, not as a specification you must follow verbatim — but every
 invariant in §4 was learned by breaking it first.
 
+> **The client is not part of this publication.** The reference Keyer PWA is a signed artifact at
+> `https://cryptokey.im/key/`, not open source. Integrators accept assertions server-side; users scan
+> the QR with that PWA. If you intend to build your own client, read
+> [`BUILD-A-KEYER.md`](BUILD-A-KEYER.md) first — it is a specification, not a head start.
+
 ---
 
 ## 1. The three account states

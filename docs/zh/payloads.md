@@ -94,7 +94,8 @@ envSig = Ed25519(RP 私钥, E)
 ## 4. RP 侧最小接入（20 行量级）
 
 ```js
-import { buildEnvelope, signEnvelope, verifyEnrollment, verifyAssertion } from '@cryptokey/ckxk';
+// 未发布到 npm：不要写 `npm i @cryptokey/ckxk`（404）。拿站点直出的 ESM，或 clone 仓库取 src/index.js。
+import { buildEnvelope, signEnvelope, verifyEnrollment, verifyAssertion } from 'https://cryptokey.im/ckx/key/sdk/ckxk.esm.js';
 
 // 1) 生成（强认证会话内）
 const sid = crypto.getRandomValues(new Uint8Array(32));

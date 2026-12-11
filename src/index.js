@@ -149,12 +149,23 @@ const ORIGIN_RE = /^https:\/\/([^/?#@:]+)(?::(\d{1,5}))?$/;
  * 唯一可接受的 origin 形式：`https://<punycode 小写 host>:<port>`
  * 拒绝：缺端口、前导零端口、IP 字面量(含 IPv6)、userinfo、host 尾点、非 https、路径/查询/片段、大写 scheme。
  */
+/**
+ * 校验 `origin` 规范式，返回 `{host, port}`。规则与 `docs/zh/spec.md` §3.2 逐条对齐：
+ *  - 强制 `https://`；
+ *  - 端口**可省略，省略即 443**；显式写 `:443` 与省略**语义等价**（本函数不归一化字符串，也不改写返回值之外的任何东西）；
+ *    但调用方必须**选定一种写法并在载荷 / `M` / 信封三处逐字节相同** —— 等价的是语义，不是字节。
+ *  - 端口 `1–65535` 十进制、无前导零（`0443` 拒）；
+ *  - host 必须是小写 DNS A-label：拒绝 IP 字面量（含 IPv6）、userinfo、尾点、单标签、IDN（`xn--`）；
+ *  - 无尾斜杠、无路径/查询/片段；`rpId` 传入时必须是**同一个** host 字符串。
+ */
 export function assertOrigin(origin, rpId) {
   if (typeof origin !== 'string') throw new CkxkError('CKXK_BAD_ORIGIN');
   if (!isAscii(origin)) throw new CkxkError('CKXK_BAD_ORIGIN'); // 拒绝 NUL/BOM/控制字符/非 ASCII
-  if (origin !== origin.toLowerCase() && !origin.startsWith('https://')) throw new CkxkError('CKXK_BAD_ORIGIN');
+  // 不做任何归一化（含大小写）：`HTTPS://` / 大写 host 一律拒绝，见向量 rejectCases.origin
+  if (origin !== origin.toLowerCase()) throw new CkxkError('CKXK_BAD_ORIGIN');
   const m = ORIGIN_RE.exec(origin);
   if (!m) throw new CkxkError('CKXK_BAD_ORIGIN');
+  // 省略端口 ≡ 443（v0.5 起；v0.4 原文要求端口必须显式写出，已作废）
   const [, host, portStr = '443'] = m;
   if (portStr.length > 1 && portStr.startsWith('0')) throw new CkxkError('CKXK_BAD_ORIGIN'); // 0443
   const port = Number(portStr);

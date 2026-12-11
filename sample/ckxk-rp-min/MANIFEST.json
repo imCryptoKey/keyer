@@ -2,7 +2,7 @@
   "name": "@cryptokey/ckxk",
   "version": "0.1.0",
   "protoVer": 4,
-  "builtAt": "2026-12-11T03:51:00.156Z",
+  "builtAt": "2026-12-11T04:55:12.904Z",
   "license": "Apache-2.0",
   "engines": {
     "node": ">=20"
@@ -10,9 +10,9 @@
   "note": "静态 ESM 直出：无需 npm 安装。Node >= 20 或现代浏览器（WebCrypto Ed25519）。",
   "files": {
     "ckxk.esm.js": {
-      "bytes": 9785,
-      "sha256": "a0577d0d8da66285a22ce1cc47a1cea9cee46b846250ff8208d317bb40d30b85",
-      "sha384": "sha384-40WZayiyj9/YAT3FPcElRfcBuaqeLflMr0KNocKn8Li0e2pge/PWmiOet8qz9405",
+      "bytes": 9751,
+      "sha256": "5734c91c49ac655c8937e6cc88d7297b6aa2b2b559e3b3fd8570d259406c01b1",
+      "sha384": "sha384-1fLpTFCD88ABD7xwWgWwSw+pA+yovGWdhYtv5oOAXlvMLaQiP9fkeGEzBJKVnqZi",
       "url": "/ckx/key/sdk/ckxk.esm.js"
     },
     "ckxk.d.ts": {

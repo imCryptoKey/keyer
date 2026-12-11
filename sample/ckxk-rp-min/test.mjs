@@ -4,7 +4,7 @@
  * 它扮演两个角色：RP（rp.mjs）与 Keyer（用 SDK 的 signEnrollment / signLogin / signRevoke 签名）。
  * 覆盖：配对 → 注册(g=1) → 登录 → 换钥(g=2，旧钥立刻失效) → 撤销。
  *
- *   node test.mjs          # 期望 12 项全 PASS
+ *   node test.mjs          # 期望 18 项全 PASS
  */
 
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
@@ -60,6 +60,10 @@ const ok1b = await rp.submitLogin({ sid: l1.payload.sid, credId: credId1, sig: b
 check('同一 login 回传重放被拒', ok1b.ok === false && ok1b.code === 'CKXK_INVALID_CHALLENGE');
 
 console.log('— 换钥 g=2 —');
+// 先给旧钥留一张登录挑战（挑战绑定 k1）——稍后要在换钥之后提交它，验证
+// 「已撤销」不会对外单独报一个错误码（账号 oracle）
+const pendingOld = await rp.loginPayload();
+check('换钥前旧钥可出登录载荷', pendingOld.ok === true && typeof pendingOld.payload.sid === 'string');
 const k2 = await newKeyerCred();
 const e2 = await rp.enrollPayload();
 check('换钥载荷 generation=2', e2.generation === 2);
@@ -67,9 +71,20 @@ const { signature: sig2 } = await signEnrollment({ privateKey: k2.priv, credId: 
 const r2 = await rp.submitEnroll({ sid: e2.sid, credId: b64u(k2.credId), pub: b64u(k2.pub), sig: b64u(sig2), alg: 'ed25519' });
 check('换钥成功且旧钥被 supersede', r2.ok === true && r2.generation === 2, JSON.stringify(r2));
 const oldLogin = await rp.loginPayload();
-check('旧钥 active 凭据已被替换（login 载荷指向新钥，或拒绝）', !oldLogin.ok || oldLogin.payload.challenge !== undefined);
+check('换钥后仍能出登录载荷（指向新活动钥）',
+  oldLogin.ok === true && oldLogin.payload?.ckxk === 'login' && typeof oldLogin.payload.sid === 'string',
+  JSON.stringify({ ok: oldLogin.ok }));
 const stale = await rp.submitLogin({ sid: oldLogin.payload?.sid, credId: credId1, sig: b64u(sigL1) });
-check('旧 credId 登录被拒', stale.ok === false);
+check('旧 credId 登录被拒（挑战绑定 credId，直接算非法挑战）',
+  stale.ok === false && stale.code === 'CKXK_INVALID_CHALLENGE', JSON.stringify(stale));
+// 真正会落到「凭据已撤销」分支的路径：挑战是在换钥**之前**为 k1 领的
+const { signature: sigOld2 } = await signLogin({
+  privateKey: k1.priv, credId: k1.credId, rpId: RP_ID, origin: ORIGIN,
+  challenge: Buffer.from(pendingOld.payload.challenge, 'base64url'), generation: 1,
+});
+const revokedPath = await rp.submitLogin({ sid: pendingOld.payload.sid, credId: credId1, sig: b64u(sigOld2) });
+check('已撤销凭据对外只回统一码（不泄漏「已撤销」）',
+  revokedPath.ok === false && revokedPath.code === 'CKXK_ASSERTION_INVALID', JSON.stringify(revokedPath));
 
 console.log('— 撤销 —');
 const rv = await rp.revokePayload();
@@ -78,7 +93,7 @@ const { signature: sigR } = await signRevoke({ privateKey: k2.priv, credId: k2.c
 const rvOk = await rp.submitRevoke({ sid: rv.payload.sid, credId: b64u(k2.credId), sig: b64u(sigR) });
 check('撤销验签通过', rvOk.ok === true, JSON.stringify(rvOk));
 const after = await rp.loginPayload();
-check('撤销后无 active 凭据（登录载荷被拒）', after.ok === false && after.code === 'CKXK_CRED_UNKNOWN');
+check('撤销后无 active 凭据（本账号登录载荷被拒）', after.ok === false && after.code === 'CKXK_CRED_UNKNOWN');
 
 console.log(fails.length ? `\n❌ ${pass} PASS / ${fails.length} FAIL` : `\n✅ 全部通过：${pass} 项`);
 process.exit(fails.length ? 1 : 0);

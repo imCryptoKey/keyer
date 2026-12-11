@@ -1,26 +1,74 @@
 /**
- * server.mjs —— 零依赖 Node 20 HTTP 服务（示例）
+ * server.mjs —— 零依赖 Node 20 示例服务（默认开箱即跑）
  *
- *   node server.mjs            # http://127.0.0.1:8787
- *   PORT=9000 RPD=https://app.example.com node server.mjs
+ *   node server.mjs                   # https://app.localhost:8787（自签证书，首次自动生成到系统临时目录）
+ *   node server.mjs --insecure-local  # http://app.localhost:8787（显式跳过 origin 校验，仅本地演示）
+ *   PORT=9000 RPD=app.example.com RPORIGIN=https://app.example.com node server.mjs
  *
- * 注意：本示例用 **http://127.0.0.1** 只为本地演示。CKX-K 要求登录域是 HTTPS
- * ASCII 域名（origin 规范式），上线前把 RPD/ORIGIN 换成你的真实域名。
+ * 为什么默认是 https + `app.localhost` 而不是 `http://localhost`：
+ *   CKX-K 的 origin 规范式强制 https、且 host 必须是带点的 DNS 名（IP 字面量与单标签一律拒）。
+ *   裸 `localhost` / `http://` 连本示例自己的 `assertOrigin` 都过不去——照抄它联调必然撞墙，
+ *   所以默认值本身就是合规的：`app.localhost` 有合法的两段 host（浏览器解析到 127.0.0.1），
+ *   配上自签证书就是 `https://app.localhost:8787`，真机 Keyer 也能直接扫。
+ *   浏览器首次会提示「证书不受信任」——接受一次即可（自签证书只用于本机）。
+ *   `--insecure-local` 是**逃生口**：只给「连 openssl 都没有」的机器做纯本地演示，
+ *   它会让载荷里的 origin 变成 `http://...`（不合规，真机 Keyer 会拒）。绝不可上线。
  */
 
 import http from 'node:http';
+import https from 'node:https';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRp } from './rp.mjs';
+import { assertOrigin } from './ckxk.esm.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
-const RP_ID = process.env.RPD || 'localhost';
-const ORIGIN = process.env.RPORIGIN || `http://localhost:${PORT}`;
+const RP_ID = process.env.RPD || 'app.localhost';
+const INSECURE_LOCAL = process.argv.includes('--insecure-local');
+const SCHEME = INSECURE_LOCAL ? 'http' : 'https';
+const ORIGIN = process.env.RPORIGIN || `${SCHEME}://${RP_ID}${PORT === 443 ? '' : `:${PORT}`}`;
 const LABEL = process.env.RPLABEL || 'ckxk-rp-min（示例）';
 
-const rp = await createRp({ rpId: RP_ID, origin: ORIGIN, label: LABEL });
+/* 启动即自检：示例自己必须符合它教你的那条规则（不合法就当场报错，别等联调才发现） */
+if (INSECURE_LOCAL) {
+  console.warn('⚠️  --insecure-local：跳过 origin 校验，载荷里的 origin 不是合规的 https 规范式。');
+  console.warn('⚠️  只能本机演示；真机 Keyer 会拒这种 origin，上线前务必用真实 https 域名。');
+} else {
+  try {
+    assertOrigin(ORIGIN, RP_ID);
+  } catch (e) {
+    console.error(`❌ origin 不合规：${ORIGIN}（${e.code || e.message}）`);
+    console.error('   要求：https://<小写 ASCII 域名>[:端口]，本机演示用 https://app.localhost:8787。');
+    process.exit(2);
+  }
+}
+
+/** 自签证书：存在就复用，不存在就用 openssl 生成一次（零 npm 依赖）。 */
+function ensureCert() {
+  // 放系统临时目录：不污染示例目录，也不进 zip
+  const dir = path.join(os.tmpdir(), 'ckxk-rp-min-dev-cert');
+  const keyPath = path.join(dir, 'dev.key.pem');
+  const crtPath = path.join(dir, 'dev.crt.pem');
+  if (fs.existsSync(keyPath) && fs.existsSync(crtPath)) return { keyPath, crtPath };
+  fs.mkdirSync(dir, { recursive: true });
+  const base = ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '365',
+    '-keyout', keyPath, '-out', crtPath, '-subj', '/CN=app.localhost'];
+  const san = ['-addext', 'subjectAltName=DNS:app.localhost,DNS:localhost,IP:127.0.0.1'];
+  let r = spawnSync('openssl', [...base, ...san], { stdio: 'pipe' });
+  if (r.status !== 0) r = spawnSync('openssl', base, { stdio: 'pipe' }); // 老 openssl 不支持 -addext
+  if (r.status !== 0 || !fs.existsSync(keyPath) || !fs.existsSync(crtPath)) return null;
+  return { keyPath, crtPath };
+}
+
+const rp = await createRp({
+  rpId: RP_ID, origin: ORIGIN, label: LABEL,
+  // 细分失败原因只进服务端日志（响应体永远只有 CKXK_ASSERTION_INVALID）
+  log: (reason) => console.warn(`[ckxk-rp-min][internal] ${reason}`),
+});
 
 const json = (res, body, status = 200) => {
   const text = JSON.stringify(body);
@@ -44,8 +92,8 @@ const readJson = (req) => new Promise((resolve) => {
 
 const page = () => fs.readFileSync(path.join(here, 'index.html'));
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+const handler = async (req, res) => {
+  const url = new URL(req.url, `${SCHEME}://${RP_ID}:${PORT}`);
   const { pathname } = url;
 
   try {
@@ -112,12 +160,11 @@ const server = http.createServer(async (req, res) => {
 
       const map = { '/api/enroll': rp.submitEnroll, '/api/login': rp.submitLogin, '/api/revoke': rp.submitRevoke };
       const out = await map[pathname](resp);
+      // 断言失败只有一种对外码（401）：细分原因在服务端日志里，不进响应体
       const status = out.ok ? 200
         : out.code === 'CKXK_RATE_LIMITED' ? 429
-          : out.code === 'CKXK_CRED_REVOKED' ? 403
-            : out.code === 'CKXK_CRED_UNKNOWN' ? 404
-              : out.code === 'CKXK_ASSERTION_INVALID' ? 401
-                : 400;
+          : out.code === 'CKXK_ASSERTION_INVALID' ? 401
+            : 400;
       return json(res, out, status);
     }
 
@@ -127,11 +174,28 @@ const server = http.createServer(async (req, res) => {
     console.error('[ckxk-rp-min]', e && e.code ? e.code : 'internal');
     return json(res, { ok: false, code: 'INTERNAL' }, 500);
   }
-});
+};
+
+let server;
+if (INSECURE_LOCAL) {
+  server = http.createServer(handler);
+} else {
+  const cert = ensureCert();
+  if (!cert) {
+    console.error('❌ 生成自签证书失败（需要 openssl）。两个选择：');
+    console.error('   1) 装 openssl（Debian/Ubuntu: apt install openssl；macOS 自带）；');
+    console.error('   2) 纯本地看 UI：node server.mjs --insecure-local （origin 不合规，真机 Keyer 会拒）。');
+    process.exit(2);
+  }
+  server = https.createServer({
+    key: fs.readFileSync(cert.keyPath), cert: fs.readFileSync(cert.crtPath),
+  }, handler);
+}
 
 server.listen(PORT, async () => {
-  console.log(`ckxk-rp-min  http://localhost:${PORT}`);
+  console.log(`ckxk-rp-min  ${ORIGIN}`);
+  if (!INSECURE_LOCAL) console.log('  ⚠️  自签证书：浏览器首次会提示不受信任，接受一次即可（仅本机）。');
   console.log(`  RP 指纹：${await rp.fingerprint()}   （让用户与 Keyer 里显示的值核对）`);
-  console.log(`  rpId=${RP_ID}  origin=${ORIGIN}`);
+  console.log(`  rpId=${RP_ID}  origin=${ORIGIN}（载荷、M、信封三处逐字符相同）`);
   console.log('  注意：示例用内存表，重启即清空；生产请换成数据库 + 原子认领。');
 });

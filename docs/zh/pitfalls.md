@@ -52,7 +52,8 @@
   - 数据库唯一索引：`UNIQUE(user_id) WHERE status='active'`。
   - 换钥在同一事务里 `revoke(old) → activate(new)`，`generation = old + 1`。
   - 登录按 `credId` 定位凭据，再校验 `cred.user_id` 与 `activeCredId` 指针一致。
-- **验收**：换钥后立刻用旧 `credId` 请求登录 → 必须 403 `CKXK_CRED_REVOKED`，不能是「签名错误」。
+- **验收**：换钥后立刻用旧 `credId` 请求登录 → 必须失败且**对外只有** 401 `CKXK_ASSERTION_INVALID`（细分原因「已被 supersede」只写服务端日志）。
+  注意：不要回 403 `CKXK_CRED_REVOKED` —— 那等于告诉任何人「这个 credId 存在且被撤销了」，是账号凭据枚举口。
 
 ---
 
@@ -139,8 +140,8 @@
 3. 挑战表有 `maxAgeSec` 且与 TTL 成对；`createdAt` 是数字毫秒。
 4. 同一 `sid` 并发双提交恰好 1 次成功。
 5. 同一账号唯一 active 凭据（唯一索引 + 换钥事务）。
-6. 换钥后旧 `credId` 立即 403。
-7. 撤销后旧 `credId` 立即 403，且未用挑战全失效。
+6. 换钥后旧 `credId` 立即失效（对外统一 401 `CKXK_ASSERTION_INVALID`）。
+7. 撤销后旧 `credId` 立即失效（同上 401），且未用挑战全失效。
 8. 登录失败对外统一 `CKXK_ASSERTION_INVALID`，不区分原因。
 9. `/ckxk/*` 不采请求体进日志/错误上报。
 10. `file://` 场景缺 `envSig` 必须拒。
