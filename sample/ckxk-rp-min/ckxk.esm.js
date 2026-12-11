@@ -4,7 +4,7 @@
  *  Zero dependencies. WebCrypto only (browser or Node >= 20).
  */
 
-// packages/ckxk/src/index.js
+// src/index.js
 var PROTO_VER = 4;
 var MAGIC = "CKXK1";
 var ENVELOPE_MAGIC = "CKXKE1";

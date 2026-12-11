@@ -3,7 +3,7 @@
   "protoVer": 4,
   "protoVerHex": "0x04",
   "generatedAt": "2026-12-07T12:00:41.129Z",
-  "note": "冻结点：docs/ckx/CKX-K-协议-v0.4.md §3。任何实现必须逐字节复现 mHex；签名失败即实现不符合规范。Test seed 是公开常量，仅用于可复现向量，禁止用于真实身份。",
+  "note": "冻结点：docs/zh/spec.md §3。任何实现必须逐字节复现 mHex；签名失败即实现不符合规范。Test seed 是公开常量，仅用于可复现向量，禁止用于真实身份。",
   "encoding": {
     "layout": "\"CKXK1\"(5B) ‖ 0x00 ‖ ver(1B) ‖ kind(1B) ‖ f(rpId) ‖ f(origin) ‖ f(credId) ‖ f(challenge) ‖ f(generation)",
     "f": "u32BE(len(bytes(x))) ‖ bytes(x)",

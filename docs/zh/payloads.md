@@ -87,7 +87,7 @@ envSig = Ed25519(RP 私钥, E)
 - 覆盖「版本 + 用途 + 完整 origin（含端口） + 挑战 + 会话」；`rpId` 由 origin 的 host 唯一确定。
 - 用途分离：`kind` 不同即验签失败（注册信封不能拿去签登录）。
 - 换端口/换 origin 即验签失败 —— 这正是「二维码自报来源」的防线。
-- 参考实现：`packages/ckxk/src/index.js` 的 `buildEnvelope / signEnvelope / verifyEnvelope`（有单测）。
+- 参考实现：`src/index.js` 的 `buildEnvelope / signEnvelope / verifyEnvelope`（有单测）。
 
 ---
 
@@ -174,5 +174,5 @@ export const verifyTotp = (secret, input, at = Date.now()) =>
   [0, -30000, 30000].some((d) => totp(secret, at + d) === String(input).trim());
 ```
 
-一致性：本仓库 `src/ckx/keyer/totp.js` 与本片段在固定时间点逐点比对通过（4/4 匹配），
+一致性：本仓库 `the implementation` 与本片段在固定时间点逐点比对通过（4/4 匹配），
 所以站点校验与用户看到的 6 位码同源同值。

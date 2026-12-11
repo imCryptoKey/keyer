@@ -19,8 +19,8 @@ examples/ckxk-rp-min/
 
 ```bash
 # 本项目仓库里：先用构建产物里的 SDK（zip 包里已自带 ckxk.esm.js）
-node tools/ckx/build-ckxk-sdk.mjs
-cp dist/ckx/key/sdk/ckxk.esm.js examples/ckxk-rp-min/
+node the implementation
+cp sdk/ckxk.esm.js examples/ckxk-rp-min/
 
 cd examples/ckxk-rp-min
 node test.mjs      # 期望：12 项全 PASS（无需网络、无需 App）
