@@ -66,7 +66,7 @@ export declare function signRevoke(args: {
 }): Promise<Bytes>;
 export declare function signEnvelope(
   privateKey: CryptoKey, fields: EnvelopeFields,
-): Promise<{ signature: Bytes; envelope: Bytes }>;
+): Promise<{ signature: Bytes; envelope: Bytes; /** @deprecated 兼容别名，等于 envelope */ e: Bytes }>;
 
 /** RP 侧：校验 F1 信封（用你自己配对时公布的 RP 公钥） */
 export declare function verifyEnvelope(

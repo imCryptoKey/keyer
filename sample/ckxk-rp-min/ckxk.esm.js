@@ -180,7 +180,7 @@ async function signRevoke({ privateKey, credId, rpId, origin, challenge, generat
 }
 async function signEnvelope(privateKey, fields) {
   const e = buildEnvelope(fields);
-  return { e, signature: await signM(privateKey, e) };
+  return { envelope: e, e, signature: await signM(privateKey, e) };
 }
 async function verifyEnvelope(publicKeyRaw, fields, signature) {
   let e;

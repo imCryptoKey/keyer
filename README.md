@@ -25,7 +25,8 @@ the SDK, the wire-format docs, frozen test vectors, a self-test tool and a minim
 sdk/ckxk.esm.js        zero-dependency ESM SDK (22 exports)
 sdk/ckxk.d.ts          TypeScript types
 sdk/MANIFEST.json      sha256/sha384 of every published file
-docs/QUICKSTART.md     English quick start (start here)
+docs/QUICKSTART.md     English quick start (start here) — server side
+docs/BUILD-A-KEYER.md  build your own Keyer client / authenticator — client side
 docs/PITFALLS.md       symptoms → cause → fix, from real integrations
 docs/zh/spec.md        protocol v0.4 (v0.5 negotiation bits in §3.4) — Chinese original
 docs/zh/rp.md          full RP integration guide — Chinese original
