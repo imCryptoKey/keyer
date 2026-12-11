@@ -8,6 +8,7 @@
 - Integration guide (bilingual, canonical): https://cryptokey.im/ckx/key/rp.md
 - Server side, English quick start: https://github.com/imCryptoKey/keyer/blob/main/docs/QUICKSTART.md
 - Client side, build your own Keyer/authenticator: https://github.com/imCryptoKey/keyer/blob/main/docs/BUILD-A-KEYER.md
+- Account side, TOTP + key login as two selectable methods: https://github.com/imCryptoKey/keyer/blob/main/docs/AUTH-MODES.md
 - Protocol: https://cryptokey.im/ckx/key/spec.md
 - QR / envelope wire format: https://cryptokey.im/ckx/key/payloads.md
 - Pitfalls: https://cryptokey.im/ckx/key/pitfalls.md

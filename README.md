@@ -27,6 +27,7 @@ sdk/ckxk.d.ts          TypeScript types
 sdk/MANIFEST.json      sha256/sha384 of every published file
 docs/QUICKSTART.md     English quick start (start here) — server side
 docs/BUILD-A-KEYER.md  build your own Keyer client / authenticator — client side
+docs/AUTH-MODES.md     dual sign-in (TOTP + key login): states, transitions, recovery — account side
 docs/PITFALLS.md       symptoms → cause → fix, from real integrations
 docs/zh/spec.md        protocol v0.4 (v0.5 negotiation bits in §3.4) — Chinese original
 docs/zh/rp.md          full RP integration guide — Chinese original
@@ -35,6 +36,10 @@ test-vectors/          frozen vectors (byte-exact)
 tools/ckxk-selftest.mjs  --vectors (local, offline) | --probe <url>
 sample/ckxk-rp-min/    minimal zero-dependency Node RP you can run locally
 ```
+
+Both `BUILD-A-KEYER.md` (client) and `AUTH-MODES.md` (account) are written to be **replicated without
+our private source**: if a platform follows them, it ends up with a Keyer-compatible client and a
+sane dual-method account model, not a dependency on us.
 
 Chinese originals are kept for reference; **the site is the canonical, bilingual source**. If you only
 read English, `docs/QUICKSTART.md` + `docs/PITFALLS.md` + `docs/zh/spec.md` cover the whole surface.
