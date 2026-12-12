@@ -4,11 +4,14 @@
  * 这份文件刻意只做「协议要求你做的事」，不做任何 UI/框架：
  *   - 生成载荷（pair / enroll / login / revoke）
  *   - 验签（enroll / login / revoke），一次性认领挑战
- *   - 单活动钥 + generation 单调递增（换钥 supersedes 旧钥）
+ *   - **成员表模型**（v1.6.69 起本站的真实口径）：一个账号可以有多把钥（本示例上限 10 把），
+ *     以「这把 credId 在不在成员表里」授权，而不是「是不是唯一那把 active 钥」；
+ *     加第二台设备**不会**踢掉第一台；换钥必须显式 `replaces: '<旧 credId>'`，只撤那一把。
  *
  * 生产环境请把 `Map` 换成你的数据库，并保证两件事（见 /ckx/key/pitfalls.md §3 §5）：
  *   1. 认领挑战是**原子**的（唯一约束 / SETNX / 认领令牌 + 回读）；
- *   2. `UNIQUE(user_id) WHERE status='active'`。
+ *   2. 成员表是**一对多**（`credential(user_id, cred_id, generation, status)`，按 credId 唯一），
+ *      **不要**用 `UNIQUE(user_id) WHERE status='active'` —— 那正是「第二台设备一注册，第一台就登不上」的成因。
  *
  * 这里用 `used` 标志模拟原子认领：Node 单线程内「读-改-写」不会被打断。
  */
@@ -42,10 +45,15 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min', log = () =
   const challenges = new Map();
   /** credId → 凭据 */
   const creds = new Map();
-  /** 演示只有一个账号 */
-  const account = { userId: 'demo', activeCredId: null, generation: 0 };
+  /** 演示只有一个账号：成员表 = creds 里 status==='active' 的那些；acctGeneration 只当围栏 */
+  const account = { userId: 'demo', acctGeneration: 0 };
 
-  const activeCred = () => (account.activeCredId ? creds.get(account.activeCredId) : null);
+  /** 账号上限：本站 10 把；示例同口径，超了回 CKXK_TOO_MANY_CREDS（409），不要静默替换。 */
+  const MAX_CREDS = 10;
+  const members = () => [...creds.values()].filter((c) => c.status === 'active');
+  /** Map 保序 ⇒ 最后一个就是「最近加的那把」，仅用于默认选谁出挑战，不是授权依据。 */
+  const latestCred = () => members()[members().length - 1] || null;
+  const activeCount = () => members().length;
 
   /**
    * 对外统一失败（**唯一**的断言失败出口）：
@@ -70,7 +78,7 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min', log = () =
     return {
       ckxk: 'pair', v: PROTO_VER, rpId, origin, label,
       pub: b64u(pubRaw), algs: ALGS.slice(),
-      // 可选：给了 Keyer 首屏就显示 6 位动态码（本地计算，不上传）
+      // 可选：给了 im-CryptoKey 首屏就显示 6 位动态码（本地计算，不上传）
       totp: 'JBSWY3DPEHPK3PXP',
     };
   }
@@ -79,11 +87,27 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min', log = () =
 
   /* ------------------------------------------------------------ enroll */
 
-  async function enrollPayload() {
+  /**
+   * 出注册载荷。两种意图，都显式：
+   *   - **add**（第二台设备）：不传 replaces → 新成员追加，已有设备继续可用；
+   *   - **replace**（换本机这把）：`replaces: '<旧 credId>'` → 只撤那一把，再追加新的。
+   *
+   * `generation` 是**每把钥自己的**代次：新 credId 一律从 1 起（同 credId 重绑才是旧+1）。
+   * 不要沿用「账号 active 钥代次 + 1」——那会把多设备打回单钥模型。
+   */
+  async function enrollPayload({ replaces } = {}) {
+    const target = replaces ? creds.get(String(replaces)) : null;
+    if (replaces && (!target || target.status !== 'active')) {
+      // 要撤的那把不在成员表里：不做任何猜测，也不回「有没有这把」的细分码
+      return { ok: false, code: 'CKXK_CRED_UNKNOWN' };
+    }
+    if (!replaces && activeCount() >= MAX_CREDS) {
+      return { ok: false, code: 'CKXK_TOO_MANY_CREDS', max: MAX_CREDS };
+    }
+
     const sid = randomBytes(32);
     const nonce = randomBytes(32);
-    // v0.5：代次基准 = **当前凭据**的代次（不是账号围栏代次），见 pitfalls §6
-    const generation = (activeCred()?.generation || account.generation || 0) + 1;
+    const generation = 1;
 
     const { signature: envSig } = await signEnvelope(rpPriv, {
       kind: 0x01, origin, challenge: nonce, sid, // 注册信封**签 sid**
@@ -91,12 +115,17 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min', log = () =
 
     challenges.set(b64u(sid), {
       kind: 'enroll', userId: account.userId, sid, nonce, generation,
+      replaces: replaces ? String(replaces) : null,
+      acctGeneration: account.acctGeneration,
       createdAt: Date.now(), used: false,
     });
 
     return {
+      ok: true,
       ckxk: 'enroll', v: PROTO_VER, rpId, origin, algs: ALGS.slice(),
       sid: b64u(sid), nonce: b64u(nonce), envSig: b64u(envSig), generation,
+      replaces: replaces ? String(replaces) : undefined,
+      activeCount: activeCount(),
     };
   }
 
@@ -105,6 +134,10 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min', log = () =
     const chal = claim(resp.sid, 'enroll');
     if (!chal) return { ok: false, code: 'CKXK_INVALID_CHALLENGE' };
     if (resp.alg && resp.alg !== 'ed25519') return { ok: false, code: 'CKXK_UNSUPPORTED_ALG' };
+    // 账号围栏：成员表在挑战签发后被改过 ⇒ 这份在途挑战作废（409 让客户端重新取载荷）
+    if (chal.acctGeneration !== account.acctGeneration) {
+      return { ok: false, code: 'CKXK_STALE_GENERATION' };
+    }
 
     const credId = unb64u(resp.credId);
     const pub = unb64u(resp.pub);
@@ -118,25 +151,34 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min', log = () =
     });
     if (!r.ok) return { ok: false, code: 'CKXK_ASSERTION_INVALID' };
 
-    // 换钥：同一事务内 revoke(old) + activate(new)
-    if (account.activeCredId) {
-      const cur = creds.get(account.activeCredId);
-      if (cur) cur.status = 'revoked';
+    // 只撤**显式点名**的那一把；add 不撤任何东西
+    let replaced = null;
+    if (chal.replaces) {
+      const old = creds.get(chal.replaces);
+      if (!old || old.status !== 'active') return { ok: false, code: 'CKXK_CRED_UNKNOWN' };
+      old.status = 'revoked';
+      replaced = old.credId;
     }
+
     const credIdStr = b64u(credId);
     creds.set(credIdStr, { credId: credIdStr, pub, generation: chal.generation, status: 'active' });
-    account.activeCredId = credIdStr;
-    account.generation = chal.generation;
+    account.acctGeneration += 1; // 成员变化 ⇒ 围栏 +1（在途挑战全部作废）
 
-    return { ok: true, credId: credIdStr, generation: chal.generation, fingerprint: await publicKeyFingerprint(pub) };
+    return {
+      ok: true, credId: credIdStr, generation: chal.generation,
+      replaced, activeCount: activeCount(),
+      fingerprint: await publicKeyFingerprint(pub),
+    };
   }
 
   /* ------------------------------------------------------------ login */
 
-  async function loginPayload() {
-    // 载荷端点只看**本会话账号**的当前凭据（不接收客户端 credId），所以回 404 不构成枚举口；
-    // 一旦有客户端可控 credId 参与，就只能回统一的 CKXK_ASSERTION_INVALID（见 reject）。
-    const cred = activeCred();
+  /**
+   * 出登录载荷。`credId` 可省略（默认「最近加的那把」，只影响默认行为，不是授权）。
+   * 「从未登记」与「已撤销」**合并成同一个码**，所以这个入口不构成凭据枚举口。
+   */
+  async function loginPayload({ credId } = {}) {
+    const cred = credId ? creds.get(String(credId)) : latestCred();
     if (!cred || cred.status !== 'active') return { ok: false, code: 'CKXK_CRED_UNKNOWN' };
 
     const sid = randomBytes(32);
@@ -152,6 +194,7 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min', log = () =
 
     challenges.set(b64u(sid), {
       kind: 'login', userId: account.userId, credId: cred.credId, generation: cred.generation,
+      acctGeneration: account.acctGeneration,
       sid, challenge, m, createdAt: Date.now(), used: false,
     });
 
@@ -170,10 +213,11 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min', log = () =
     if (!chal) return { ok: false, code: 'CKXK_INVALID_CHALLENGE' };
     if (resp.alg && resp.alg !== 'ed25519') return { ok: false, code: 'CKXK_UNSUPPORTED_ALG' };
 
+    if (chal.acctGeneration !== account.acctGeneration) return reject('stale_account_generation'); // 成员表变过
+    // 授权只看成员表：这把 credId 还在不在（**不**看「是不是唯一那把」）
     const cred = creds.get(chal.credId);
-    if (!cred) return reject('cred_unknown');                 // 内部：credId 从未登记
-    if (cred.status !== 'active') return reject('cred_revoked'); // 内部：已被撤销
-    if (cred.credId !== account.activeCredId) return reject('cred_superseded'); // 内部：已被换钥取代
+    if (!cred) return reject('cred_unknown');                  // 内部：credId 从未登记
+    if (cred.status !== 'active') return reject('cred_revoked'); // 内部：已被撤销 / 已被 replaces 取代
 
     const r = await verifyAssertion({
       publicKeyRaw: cred.pub, credId: unb64u(cred.credId), rpId, origin,
@@ -188,7 +232,7 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min', log = () =
   /* ------------------------------------------------------------ revoke */
 
   async function revokePayload({ credId } = {}) {
-    const cred = credId ? creds.get(credId) : activeCred();
+    const cred = credId ? creds.get(credId) : latestCred();
     // 「从未登记」与「已撤销」合并成同一个码（本页是强认证会话内的自己账号操作，但仍不区分）；
     // 对外响应里只有一个 CKXK_CRED_UNKNOWN，细分原因不进响应体。
     if (!cred || cred.status !== 'active') return { ok: false, code: 'CKXK_CRED_UNKNOWN' };
@@ -203,6 +247,7 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min', log = () =
     });
     challenges.set(b64u(sid), {
       kind: 'revoke', userId: account.userId, credId: cred.credId, generation: cred.generation,
+      acctGeneration: account.acctGeneration,
       sid, challenge, m, createdAt: Date.now(), used: false,
     });
 
@@ -231,10 +276,9 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min', log = () =
     if (!r.ok) return reject(r.code || 'revoke_signature_invalid');
 
     cred.status = 'revoked';
-    // 条件写：只有指针仍指向这把才清（pitfalls §7）
-    if (account.activeCredId === cred.credId) account.activeCredId = null;
+    account.acctGeneration += 1; // 成员变化 ⇒ 围栏 +1
 
-    return { ok: true, credId: cred.credId, generation: cred.generation };
+    return { ok: true, credId: cred.credId, generation: cred.generation, activeCount: activeCount() };
   }
 
   /* ------------------------------------------------------------ 挑战认领 */
@@ -257,7 +301,7 @@ export async function createRp({ rpId, origin, label = 'ckxk-rp-min', log = () =
 
   const state = () => ({
     rpId, origin,
-    account: { userId: account.userId, activeCredId: account.activeCredId, generation: account.generation },
+    account: { userId: account.userId, acctGeneration: account.acctGeneration, activeCount: activeCount() },
     credentials: [...creds.values()].map((c) => ({
       credId: c.credId, generation: c.generation, status: c.status,
     })),

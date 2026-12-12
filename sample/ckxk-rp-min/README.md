@@ -5,9 +5,9 @@
 ```
 examples/ckxk-rp-min/
 ├─ server.mjs    Node 20 服务（默认 https://app.localhost:8787，自签证书）+ 单页控制台
-├─ rp.mjs        RP 核心：出载荷 / 验签 / 一次性认领 / 单活动钥
-├─ index.html    浏览器控制台（复制载荷进 Keyer，粘回传提交）
-├─ test.mjs      端到端自测：扮演 RP + Keyer，跑注册→登录→换钥→撤销
+├─ rp.mjs        RP 核心：出载荷 / 验签 / 一次性认领 / 成员表（多设备）
+├─ index.html    浏览器控制台（复制载荷进 im-CryptoKey，粘回传提交）
+├─ test.mjs      端到端自测：扮演 RP + im-CryptoKey，跑注册→多设备→换钥→撤销（22 项）
 └─ README.md     本文件
 ```
 
@@ -27,7 +27,7 @@ node the implementation
 cp sdk/ckxk.esm.js examples/ckxk-rp-min/
 
 cd examples/ckxk-rp-min
-node test.mjs      # 期望：18 项全 PASS（无需网络、无需 App）
+node test.mjs      # 期望：22 项全 PASS（无需网络、无需 App）
 node server.mjs    # → https://app.localhost:8787（首次自动生成自签证书）
 ```
 
@@ -39,7 +39,7 @@ node server.mjs    # → https://app.localhost:8787（首次自动生成自签�
 - 启动失败会直接告诉你原因：证书生成不了（没装 openssl）→ 或者 origin 不合规（你改了 `RPORIGIN`）。
 
 **逃生口**：机器上没有 `openssl` 时，可以 `node server.mjs --insecure-local` 起 `http://app.localhost:8787`。
-它**显式跳过** origin 校验、打印两条警告；这种 origin 不合规，**真机 Keyer 会拒**，只适合看本地 UI。绝不可上线。
+它**显式跳过** origin 校验、打印两条警告；这种 origin 不合规，**真机 im-CryptoKey 会拒**，只适合看本地 UI。绝不可上线。
 
 改端口/改用你自己域名：
 
@@ -49,11 +49,14 @@ PORT=9000 RPD=app.example.com RPORIGIN=https://app.example.com node server.mjs
 
 浏览器打开后：
 
-1. 点「生成配对载荷」→ 复制 JSON（或整段 `ckxk://<json>`）粘进 Keyer（在线版 `/key/` 或单文件版）。
+1. 点「生成配对载荷」→ 复制 JSON（或整段 `ckxk://<json>`）粘进 im-CryptoKey（在线版 `/key/` 或单文件版）。
 2. 核对两边显示的 RP 指纹（4-4 分组，如 `K7QM-3XPD`）后确认配对。
-3. 点「生成注册载荷」→ 粘进 Keyer → 把 `enroll-resp` 整段粘回 → 提交。
-4. 登录、换钥（再注册一次，`generation=2`）、撤销同法。
-5. 换钥后旧钥立刻失效；撤销后不再有 active 凭据。
+3. 点「生成注册载荷」→ 粘进 im-CryptoKey → 把 `enroll-resp` 整段粘回 → 提交。
+4. 登录、再注册一次（= 加第二台设备，**不踢掉第一台**）、换钥（带 `replaces`）、撤销同法。
+5. 换钥只让被点名的那把失效；撤销一把后其它设备照常登录。
+
+> **多设备是协议的一部分，不是可选项。** 如果只实现「一个账号一个 active 凭据」，用户在手机上注册完、
+> 再在笔记本上注册时，手机立刻登不上——这是真实用户报过的问题，也是 2026-12 之前本站自己的实现。
 
 ---
 
@@ -67,9 +70,12 @@ PORT=9000 RPD=app.example.com RPORIGIN=https://app.example.com node server.mjs
 `claim()` 先置 `used` 再判过期/用途/`credId`，失败的提交也不会给第二次机会。
 本地示例是单线程内存表；生产要换成唯一约束或 `SETNX`（见 `pitfalls.md` §3）。
 
-**3. 单活动钥 + 代次单调 + 失败原因不外泄。**
-换钥在同一段逻辑里把旧凭据置 `revoked` 再激活新凭据，`generation = 当前 + 1`；
-登录既校验 `credId` 也校验它是当前 `activeCredId`。
+**3. 成员表（多设备）+ 每把钥自己的代次 + 失败原因不外泄。**
+授权只看「这把 `credId` 在不在成员表里」，**不**看「是不是唯一那把」——所以加第二台设备不会踢掉第一台。
+每把钥有**自己的** `generation`（新 credId 一律从 1 起，同 credId 重绑才是旧 + 1）；账号级代次只当围栏，
+成员表一变就 +1，在途挑战据此作废（`CKXK_STALE_GENERATION`）。
+换钥必须**显式**点名：`replaces: '<旧 credId>'` 只撤那一把，绝不隐式撤销。
+成员表上限 10 把，超了回 `409 CKXK_TOO_MANY_CREDS`，不要静默替换。
 断言失败**只对外回一个** `401 CKXK_ASSERTION_INVALID`——「从未登记 / 已撤销 / 已被换钥取代」这些细分原因
 只进服务端日志（`rp.mjs` 的 `reject()`），否则任何一个 `credId` 都能被拿来探「存在 / 被撤销」，就是账号凭据枚举口。
 
@@ -79,7 +85,7 @@ PORT=9000 RPD=app.example.com RPORIGIN=https://app.example.com node server.mjs
 
 | 示例里的 | 生产里应该是 |
 |---|---|
-| `Map` 挑战表 / 凭据表 | 数据库（带唯一约束 `UNIQUE(user_id) WHERE status='active'`） |
+| `Map` 挑战表 / 凭据表 | 数据库：**一对多**成员表（`credential(user_id, cred_id, generation, status)`，`cred_id` 唯一），**不要** `UNIQUE(user_id) WHERE status='active'` |
 | `used` 标志 | 原子认领（唯一索引 / `SETNX` / 认领令牌 + 回读） |
 | RP 私钥进程内生成 | 部署时生成一次、离线备份（它只用于签 F1 信封） |
 | `https://app.localhost:8787`（自签证书） | 真实 **HTTPS ASCII 域名**（`origin` 规范式：端口可省略，省略即 443；选定写法后载荷/M/信封逐字节一致） |

@@ -30,7 +30,7 @@
 <body>
 <h1>ckxk-rp-min · 最小 RP 示例</h1>
 <p class="hint">
-  1) 复制「配对」载荷进 Keyer 并核对指纹 <span class="fp" id="fp">…</span>
+  1) 复制「配对」载荷进 im-CryptoKey 并核对指纹 <span class="fp" id="fp">…</span>
   2) 注册 → 3) 登录 → 4) 换钥 → 5) 撤销。回传整段 JSON 粘到对应框里提交。
 </p>
 
@@ -50,7 +50,7 @@
   <h2>③ 注册（enroll，generation=1）</h2>
   <div class="row"><button data-act="enroll">生成注册载荷（出二维码文本）</button></div>
   <textarea id="out-enroll" readonly placeholder="enroll 载荷"></textarea>
-  <textarea id="in-enroll" placeholder="把 Keyer 里的 enroll-resp 整段粘到这里"></textarea>
+  <textarea id="in-enroll" placeholder="把 im-CryptoKey 里的 enroll-resp 整段粘到这里"></textarea>
   <div class="row"><button data-act="submit-enroll">提交注册回传</button></div>
   <pre id="res-enroll"></pre>
 </section>
@@ -65,8 +65,16 @@
 </section>
 
 <section>
-  <h2>⑤ 换钥（再注册一次 → generation=2）</h2>
-  <p class="hint" style="margin:0 0 8px">再点一次「生成注册载荷」即可；提交后旧钥立刻 403（单活动钥）。</p>
+  <h2>⑤ 加第二台设备 / 换钥</h2>
+  <p class="hint" style="margin:0 0 8px">
+    直接再点一次「生成注册载荷」= <b>加一台新设备</b>（先前的设备继续可用）；<br>
+    想只换掉某一把：生成注册载荷时带 <code>replaces: '&lt;旧 credId&gt;'</code>（控制台里填 `#dev-replaces`），
+    提交后<b>只有那一把</b>失效。
+  </p>
+  <div class="row">
+    <input id="dev-replaces" placeholder="可选：被替换的旧 credId（留空 = 新增设备）" style="flex:1">
+    <button data-act="enroll-replace">带 replaces 生成注册载荷</button>
+  </div>
 </section>
 
 <section>
@@ -94,8 +102,8 @@ const post = async (url, body) => {
   return { status: r.status, body: await r.json() };
 };
 
-async function payload(action) {
-  const { body } = await post('/api/payload', { action });
+async function payload(action, extra) {
+  const { body } = await post('/api/payload', { action, ...(extra || {}) });
   if (!body.ok) throw new Error(body.code || 'failed');
   return body.payload;
 }
@@ -108,6 +116,10 @@ const handlers = {
     $('fp').textContent = (await (await fetch('/api/rp')).json()).fingerprint;
   },
   enroll: async () => { $('out-enroll').value = JSON.stringify(await payload('enroll')); },
+  'enroll-replace': async () => {
+    const replaces = ($('dev-replaces').value || '').trim();
+    $('out-enroll').value = JSON.stringify(await payload('enroll', replaces ? { replaces } : {}));
+  },
   login: async () => { $('out-login').value = JSON.stringify(await payload('login')); },
   revoke: async () => { $('out-revoke').value = JSON.stringify(await payload('revoke')); },
   'submit-enroll': async () => {

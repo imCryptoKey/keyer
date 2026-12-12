@@ -9,10 +9,10 @@
  *   CKX-K 的 origin 规范式强制 https、且 host 必须是带点的 DNS 名（IP 字面量与单标签一律拒）。
  *   裸 `localhost` / `http://` 连本示例自己的 `assertOrigin` 都过不去——照抄它联调必然撞墙，
  *   所以默认值本身就是合规的：`app.localhost` 有合法的两段 host（浏览器解析到 127.0.0.1），
- *   配上自签证书就是 `https://app.localhost:8787`，真机 Keyer 也能直接扫。
+ *   配上自签证书就是 `https://app.localhost:8787`，真机 im-CryptoKey 也能直接扫。
  *   浏览器首次会提示「证书不受信任」——接受一次即可（自签证书只用于本机）。
  *   `--insecure-local` 是**逃生口**：只给「连 openssl 都没有」的机器做纯本地演示，
- *   它会让载荷里的 origin 变成 `http://...`（不合规，真机 Keyer 会拒）。绝不可上线。
+ *   它会让载荷里的 origin 变成 `http://...`（不合规，真机 im-CryptoKey 会拒）。绝不可上线。
  */
 
 import http from 'node:http';
@@ -36,7 +36,7 @@ const LABEL = process.env.RPLABEL || 'ckxk-rp-min（示例）';
 /* 启动即自检：示例自己必须符合它教你的那条规则（不合法就当场报错，别等联调才发现） */
 if (INSECURE_LOCAL) {
   console.warn('⚠️  --insecure-local：跳过 origin 校验，载荷里的 origin 不是合规的 https 规范式。');
-  console.warn('⚠️  只能本机演示；真机 Keyer 会拒这种 origin，上线前务必用真实 https 域名。');
+  console.warn('⚠️  只能本机演示；真机 im-CryptoKey 会拒这种 origin，上线前务必用真实 https 域名。');
 } else {
   try {
     assertOrigin(ORIGIN, RP_ID);
@@ -134,12 +134,15 @@ const handler = async (req, res) => {
       if (action === 'enroll') {
         // 注册必须发生在**已强认证的会话**内：没有会话就不给载荷
         if (!hasSession(req)) return json(res, { ok: false, code: 'AUTH_REQUIRED' }, 403);
-        const p = await rp.enrollPayload();
+        // body.replaces：换「本机这把」时点名要撤的旧 credId；省略 = 加一台新设备
+        const p = await rp.enrollPayload(body.replaces ? { replaces: String(body.replaces) } : {});
+        if (!p.ok) return json(res, p, p.code === 'CKXK_TOO_MANY_CREDS' ? 409 : 404);
         return json(res, { ok: true, payload: p });
       }
 
       if (action === 'login') {
-        const p = await rp.loginPayload();
+        // body.credId 可选：不给就按「最近加的那把」出载荷（仅默认行为，不是授权）
+        const p = await rp.loginPayload(body.credId ? { credId: String(body.credId) } : {});
         return json(res, p.ok ? { ok: true, payload: p.payload } : p, p.ok ? 200 : 403);
       }
 
@@ -152,7 +155,7 @@ const handler = async (req, res) => {
       return json(res, { ok: false, code: 'BAD_ACTION' }, 400);
     }
 
-    // 收回传：{resp:{...}}（Keyer 里复制的整段 JSON）
+    // 收回传：{resp:{...}}（im-CryptoKey 里复制的整段 JSON）
     if (req.method === 'POST' && ['/api/enroll', '/api/login', '/api/revoke'].includes(pathname)) {
       const body = await readJson(req);
       const resp = body && (body.resp || body);
@@ -184,7 +187,7 @@ if (INSECURE_LOCAL) {
   if (!cert) {
     console.error('❌ 生成自签证书失败（需要 openssl）。两个选择：');
     console.error('   1) 装 openssl（Debian/Ubuntu: apt install openssl；macOS 自带）；');
-    console.error('   2) 纯本地看 UI：node server.mjs --insecure-local （origin 不合规，真机 Keyer 会拒）。');
+    console.error('   2) 纯本地看 UI：node server.mjs --insecure-local （origin 不合规，真机 im-CryptoKey 会拒）。');
     process.exit(2);
   }
   server = https.createServer({
@@ -195,7 +198,7 @@ if (INSECURE_LOCAL) {
 server.listen(PORT, async () => {
   console.log(`ckxk-rp-min  ${ORIGIN}`);
   if (!INSECURE_LOCAL) console.log('  ⚠️  自签证书：浏览器首次会提示不受信任，接受一次即可（仅本机）。');
-  console.log(`  RP 指纹：${await rp.fingerprint()}   （让用户与 Keyer 里显示的值核对）`);
+  console.log(`  RP 指纹：${await rp.fingerprint()}   （让用户与 im-CryptoKey 里显示的值核对）`);
   console.log(`  rpId=${RP_ID}  origin=${ORIGIN}（载荷、M、信封三处逐字符相同）`);
   console.log('  注意：示例用内存表，重启即清空；生产请换成数据库 + 原子认领。');
 });

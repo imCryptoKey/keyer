@@ -1,7 +1,7 @@
-# CKX-K 动态密钥器 · RP（第三方）接入说明
+# CKX-K im-CryptoKey · RP（第三方）接入说明
 
 > 版本：**协议 v0.5**（线上字段口径）｜硬字节版本 `PROTO_VER = 0x04`｜面向：第三方服务端研发｜目标：**半天可上线**
-> 本文只讲「你需要在服务端做什么」。客户端（用户手机/PWA/单文件 Keyer）由我们提供，你不用写。
+> 本文只讲「你需要在服务端做什么」。客户端（用户手机/PWA/单文件 im-CryptoKey）由我们提供，你不用写。
 >
 > 本文在站点上的地址：`https://cryptokey.im/ckx/key/rp.md`（同目录还有 `spec.md`、`payloads.md`、`pitfalls.md`）。
 
@@ -10,9 +10,9 @@
 ## 0. 30 秒理解
 
 ```
-注册：你在我方已强认证的会话里出二维码 → 用户用 Keyer 扫码 → Keyer 本地生成密钥对，
+注册：你在我方已强认证的会话里出二维码 → 用户用 im-CryptoKey 扫码 → im-CryptoKey 本地生成密钥对，
       只把 {credId, 公钥, 持钥签名} 交回 → 你验签 + 让用户核对指纹 → 存下公钥
-登录：你生成一次性 challenge → 用户用 Keyer 签名 → 你验签 → 放行**原会话**
+登录：你生成一次性 challenge → 用户用 im-CryptoKey 签名 → 你验签 → 放行**原会话**
 ```
 
 **你只需要保存公钥。** 不保存种子、不接收私钥、不做密钥托管——这是它与 TOTP 短信/共享种子的本质区别：
@@ -61,7 +61,7 @@ import {
 
 | 列 | 类型 | 说明 |
 |---|---|---|
-| `cred_id` | char(22) base64url | Keyer 生成，16B。主键或唯一索引 |
+| `cred_id` | char(22) base64url | im-CryptoKey 生成，16B。主键或唯一索引 |
 | `pub` | char(43) base64url | 32B raw Ed25519 公钥 |
 | `generation` | bigint | 首次注册 = 1；每次换钥 +1。**验签时必须用库里的值，不信客户端** |
 | `status` | enum | `active` / `revoked` |
@@ -69,7 +69,7 @@ import {
 | `created_at` / `last_used_at` | timestamp | 审计用 |
 
 **约束（不可省）：同一 `user_id` 在任一时刻只能有一行 `status='active'`**——加唯一索引。
-这条挡的是「换个新 `credId` 让旧钥永远不失效」：Keyer 侧撤销/换钥都依赖你这条不变量。
+这条挡的是「换个新 `credId` 让旧钥永远不失效」：im-CryptoKey 侧撤销/换钥都依赖你这条不变量。
 
 **挑战表**
 
@@ -116,13 +116,13 @@ const rpPubRaw = Buffer.from(publicKey.export({ type: 'spki', format: 'der' })).
 {
   ckxk: 'pair', v: 4, rpId: 'app.example.com', origin: 'https://app.example.com',
   pub: '<bas64url 32B>', algs: ['ed25519'], label: '你的站点名',
-  totp: 'otpauth://totp/...',            // 可选：让 Keyer 首页显示 6 位动态码
+  totp: 'otpauth://totp/...',            // 可选：让 im-CryptoKey 首页显示 6 位动态码
 }
 ```
 
 规则：
 
-- **指纹核对不可省**：页面显示 `base32(SHA-256(pub))[0..8]`，按 4-4 分组（如 `K7QM-3XPD`），要求用户与 Keyer 里显示的值人工核对后再勾选。**绝不允许**从注册/登录二维码自带的公钥建立信任。
+- **指纹核对不可省**：页面显示 `base32(SHA-256(pub))[0..8]`，按 4-4 分组（如 `K7QM-3XPD`），要求用户与 im-CryptoKey 里显示的值人工核对后再勾选。**绝不允许**从注册/登录二维码自带的公钥建立信任。
 - `totp` 可选：给了只是让用户「看得见会变」；与签名登录各自独立，不给也能登录。若你也校验动态码，按 RFC 6238（SHA-1/6 位/30s，允许 ±1 窗口）。
 - `algs` 见 §10。
 
@@ -158,14 +158,18 @@ JSON.stringify({ ckxk: 'enroll', v: 4, rpId: RP_ID, origin: ORIGIN,
 要点：
 
 - **`nonce` 必须由你生成**。让客户端提供就等于放弃新鲜性。
-- `generation`（v0.5）是「你期望这次注册落到的代次」。Keyer 会用**这个值**参与签名，而不是它自己猜。
-  已有 active 凭据时给 `old + 1`，Keyer 就会走换钥（旧条目被 supersede），不会再多开一把。
+- `generation`（v0.5）是「你期望这次注册落到的代次」。im-CryptoKey 会用**这个值**参与签名，而不是它自己猜。
+  已有 active 凭据时给 `old + 1`，im-CryptoKey 就会走换钥（旧条目被 supersede），不会再多开一把。
 - 载荷里的 `sid` **进信封签名**（注册专用），但**不进 `M`**。`M` 里注册的 challenge 就是 `nonce`。
-- **账号已有 active 凭据时，别让用户卡在「格式错误」上**：Keyer 新建条目只会签 `generation=1`，
+- **账号已有 active 凭据时，别让用户卡在「格式错误」上**：im-CryptoKey 新建条目只会签 `generation=1`，
   若你没下发换钥（`old + 1`）而用户又没先解绑，验签必然失败——按 §6.2 你只能回统一的
   `CKXK_ASSERTION_INVALID`（**不要**为了可读性拆出「你已经有一把钥匙」的独立错误码，那会变成账号/凭据探测口）。
   正确做法是**前端文案**给后路：「该账号已有一把登录密钥：先在站点侧解绑，或让站点下发换钥二维码（代次 +1）」。
   没有可换钥的会话时（未登录），指到「用密钥登录」或「恢复码换新钥匙」。
+- **多设备（本站 v1.6.69 起）**：本站账号改为**成员表**模型（每台设备一把，≤10 把，见 `pitfalls.md` §5.1）。
+  于是「账号已有一把钥」**不再**是错误 —— 用户可以在新设备上**直接加一把**，旧设备继续可用。
+  要换掉某一把就显式传 `replaces: '<旧 credId>'`（服务端只撤那一把，回执里 `replaced` 告诉你撤了谁）；
+  超过 10 把回 `409 CKXK_TOO_MANY_CREDS`。**你可以在自己的 RP 里选任一模型**，但别混着写（见 §5）。
 
 ### 6.2 收 `enroll-resp` 并验签
 
@@ -187,7 +191,7 @@ const r = await verifyEnrollment({
 });
 if (!r.ok) return fail('CKXK_ASSERTION_INVALID');       // 对外不区分原因
 
-// 让用户核对 Keyer 屏上的指纹（同一算法，同一格式）
+// 让用户核对 im-CryptoKey 屏上的指纹（同一算法，同一格式）
 const fp = await publicKeyFingerprint(unb64u(resp.pub));
 
 // 原子落库：已有 active 时只能走换钥；否则插入
@@ -259,7 +263,7 @@ return issueSession(chal.sessionId);
 |---|---|
 | 正常轮换（建议 180 天） | 出 `enroll` 载荷，`generation = 当前 + 1`；新凭据落库时把旧行置 `revoked`（同一事务） |
 | 用户丢设备 / 从备份恢复 | **必须先走一次独立强认证**（密码 + 现有 2FA / Passkey / 人工核验），再走换钥。**不接受**「导入旧私钥继续用」 |
-| 用户主动解绑 | 出 `revoke` 载荷（v0.5 带 `credId` + `generation`，Keyer 不必猜是哪把），验签后置 `revoked`，并清掉该 `credId` 的所有未用挑战 |
+| 用户主动解绑 | 出 `revoke` 载荷（v0.5 带 `credId` + `generation`，im-CryptoKey 不必猜是哪把），验签后置 `revoked`，并清掉该 `credId` 的所有未用挑战 |
 
 ```js
 // v0.5：撤销载荷直接点名「哪把钥、哪个代次」
@@ -269,8 +273,47 @@ JSON.stringify({ ckxk: 'revoke', v: 4, rpId: RP_ID, origin: ORIGIN, algs: ['ed25
 ```
 
 - 撤销回传：`{ ckxk:'revoke-resp', v:4, kind:3, sid, credId, sig }`，用 `verifyAssertion({expectKind:0x03,...})` 验。
-- **Keyer 侧撤销 ≠ 你已撤销**：Keyer 会显示「待 RP 确认撤销」，直到你这边把行置 `revoked`。
+- **im-CryptoKey 侧撤销 ≠ 你已撤销**：im-CryptoKey 会显示「待 RP 确认撤销」，直到你这边把行置 `revoked`。
 - 恢复备份 = 换钥，不是恢复原钥：备份里的 `credId` 在新设备上新 `generation` 注册，旧行作废。
+
+### 8.1 撤销「最后一种登录方式」= 显式销毁，不要硬拦
+
+如果你的账号同时支持验证码（TOTP）和密钥登录，用户就一定会去按「撤销密钥」——包括那种
+**只剩密钥**的账号。三种做法里只有一种是对的：
+
+| 做法 | 结果 |
+|---|---|
+| 拦死（`409 LAST_METHOD`） | 用户以为按钮坏了，转头找你人工恢复；你多一个工单，他多一次「这产品不行」 |
+| 静默允许 | 一次手滑就把账号报废，且用户不知道自己做了什么 |
+| **显式允许 + 二次证明 + 强提示**（本站做法） | 谁都知道自己在干什么，误触几乎为零 |
+
+具体三条：
+
+1. **注销任何一种方式，都要现场再证明一次身份**：验证码账号要**当前 6 位码**（不是密码、不是一个勾选框）；
+   只剩密钥的账号没有码可验，就要求**撤销载荷本身的签名**（`revoke`，`kind=0x03`）——这本来就是「再登录一次」。
+   缺证明时给明确 code（`CONFIRM_CODE_REQUIRED` / `TOTP_INVALID`），别回一句笼统的「保存失败」。
+2. **`ackIrreversible` 这类勾选框不能当唯一闸门**（脚本一行就能置 true）。它只适合当第二道闸。
+3. **注销全部方式时**：前端用偏红色粗体警告 + **确认按钮静等数秒倒数**（倒计时结束才可点），服务端另收显式
+   `ackDestroy` 标记。
+
+落到数据上，账号进入第四种状态 `none`（不是删除，也不是配置错误）：
+
+| 项 | `none` 之后 |
+|---|---|
+| 凭据 | `revoked`（原因 `account_destroyed`）+ 当前指针清空 + `generation` 自增 |
+| TOTP 种子 | **删掉**，不是置空 |
+| 恢复码 | **一并删掉**——留着等于后门：拿码换新钥就又能登录 |
+| 账号记录 | 保留：昵称、套餐、订单、许可证、`destroyed_at` 时间戳 |
+| 昵称 | 仍归这个账号，**不要释放**给后人复用（否则同名会继承别人的订单与许可证历史） |
+| 登录 | 验证码路径回**独立** `account_locked`（403，别混进「昵称或验证码错误」）；密钥路径没有活跃凭据 |
+| 恢复 | 只有运营/后台一条路 |
+
+**说话方式同样重要**：
+
+- **UI 不要宣传后台可恢复。** 只说「这个账号已无法登录」，到此为止。告诉用户「客服能恢复」，
+  等于把一个不可逆的自愿操作变成「先注销，再找客服撤回」的常规操作。
+- **但后台这条路必须真的存在**（否则 `none` 就是数据丢失）：运营侧「重绑验证器」现场签发新种子、
+  清 `key_only`、按是否还有活跃凭据落 `both`/`totp`、清 `destroyed_at`。
 
 ---
 
@@ -283,9 +326,10 @@ JSON.stringify({ ckxk: 'revoke', v: 4, rpId: RP_ID, origin: ORIGIN, algs: ['ed25
 | 401 | `CKXK_ASSERTION_INVALID` | 验签失败 **以及一切凭据态失败**（从未登记 / 已撤销 / 已被换钥 supersede）—— **不要**区分原因 |
 | 409 | `CKXK_STALE_GENERATION` | 载荷里带了明确的代次且落后（你的 UI 已经知道是哪把钥时的纯 UX 提示；无此需求就别发） |
 | 429 | `CKXK_RATE_LIMITED` | 超限 / 失败锁定 |
+| 403 | `account_locked` | （本站站内登录的返回）账号已被用户注销全部登录方式；**只回这一句，不要提示客服可恢复** |
 
 **断言失败路径没有 403 `CKXK_CRED_REVOKED`、也没有 404 `CKXK_CRED_UNKNOWN`**。这两个值只能出现在你的**服务端日志**里：
-收 `login-resp` / `revoke-resp` 时，`credId` 查不到、`status='revoked'`、或不是当前 `activeCredId`，
+收 `login-resp` / `revoke-resp` 时，`credId` 查不到、`status='revoked'`、或**不是该账号的成员**（单活动钥模型下就是 `activeCredId`；多设备模型下是 `creds[]` 成员表），
 对外都是 `401 CKXK_ASSERTION_INVALID`。一旦分开返回，攻击者能用一个 `credId` 探出「存在 / 被撤销」，
 等于送一个账号凭据枚举口——同一类错误也出现在「你已经有一把钥匙」上（见 §6.1）。
 可参考示例实现 `ckxk-rp-min` 的 `rp.mjs`：`reject('cred_revoked')` 只写日志，响应体只有一个通用码。
@@ -308,16 +352,16 @@ JSON.stringify({ ckxk: 'revoke', v: 4, rpId: RP_ID, origin: ORIGIN, algs: ['ed25
 
 ---
 
-## 11. F1 气隙信封（只有 `file://` 单文件 Keyer 需要）
+## 11. F1 气隙信封（只有 `file://` 单文件 im-CryptoKey 需要）
 
-浏览器同源（F2，`https://` 网页版 Keyer）下，`origin` 绑定已经足够。**`file://` 的 Origin 是 `null`**，所以必须用 RP 私钥签的信封证明「这个 challenge 来自该站点」：
+浏览器同源（F2，`https://` 网页版 im-CryptoKey）下，`origin` 绑定已经足够。**`file://` 的 Origin 是 `null`**，所以必须用 RP 私钥签的信封证明「这个 challenge 来自该站点」：
 
 ```
 E     = "CKXKE1"(6B) ‖ 0x00 ‖ ver(1) ‖ kind(1) ‖ f(origin) ‖ f(challenge) ‖ f(sid)
 envSig = Ed25519(RP 私钥, E)      // f(x) = u32BE(len) ‖ bytes
 ```
 
-- Keyer 用**独立配对**得到的 RP 公钥验 `envSig`；二维码**不得自带**可信公钥。
+- im-CryptoKey 用**独立配对**得到的 RP 公钥验 `envSig`；二维码**不得自带**可信公钥。
 - **`file://` 只允许 F1**：遇到没有 `envSig` 的载荷必须拒绝，绝不能「放行 null origin」。
 - 用途分离：`kind` 不同即验签失败；换端口/换 origin 即验签失败。
 
@@ -338,7 +382,7 @@ envSig = Ed25519(RP 私钥, E)      // f(x) = u32BE(len) ‖ bytes
 
 **不可以**：等同 Passkey/WebAuthn；「即使实时中继也无法登录」；绝对安全/零风险；防回滚（无可信外部基线时只能标「新旧未知」）。
 
-**残留风险（需知）**：用户被诱导把真实站点的 challenge 交给 Keyer、再把结果实时中继回该站点——协议拦不住。这是所有「非浏览器强制绑定」方案的通病。
+**残留风险（需知）**：用户被诱导把真实站点的 challenge 交给 im-CryptoKey、再把结果实时中继回该站点——协议拦不住。这是所有「非浏览器强制绑定」方案的通病。
 
 ---
 
@@ -348,6 +392,8 @@ envSig = Ed25519(RP 私钥, E)      // f(x) = u32BE(len) ‖ bytes
 2. `node /ckx/key/tools/ckxk-selftest.mjs --probe https://app.example.com` —— 探测你的 `pair/enroll/login` 载荷结构与 `algs`，输出 PASS/FAIL + 诊断。
 3. 最小可跑服务端 + 静态页：`/ckx/key/sample/ckxk-rp-min.zip`（零依赖 Node 20，含内存版凭据表与一次性挑战）。
 4. 联调顺序：配对 → 注册（`generation=1`）→ 登录 → 换钥（`generation=2`，确认旧钥立刻失效）→ 撤销（旧钥再登录必须 401/403）。
+5. 多设备（若你选成员表模型）：设备 A 注册 → 设备 B 再注册（不带 `replaces`，`activeCount=2`，A 仍可登录）
+   → 带 `replaces:'<A>'` 换钥（`replaced=A`，A 立刻 403，B 不受影响）→ 撤销别的设备那把（会话 + `confirmCode`）→ 撤销最后一把（无 TOTP 时必须明确禁用）。
 
 ---
 
@@ -361,8 +407,8 @@ envSig = Ed25519(RP 私钥, E)      // f(x) = u32BE(len) ‖ bytes
 | 冻结向量 | `/ckx/key/vectors/ckxk-v1.json` |
 | 直出 SDK | `/ckx/key/sdk/ckxk.esm.js` · `/ckx/key/sdk/ckxk.d.ts` · `/ckx/key/sdk/MANIFEST.json` |
 | 机器可读清单 | `/ckx/key/manifest.json` · `/ckx/key/PAGE-MANIFEST.json` |
-| 在线密钥器（用户端） | `/key/` |
-| 单文件 Keyer 产物 | `/ckx/keyer/ckxk-keyer`（带 `.sig` 与 `MANIFEST.json`） |
+| 在线 im-CryptoKey（用户端） | `/key/` |
+| 单文件 im-CryptoKey 产物 | `/ckx/im-CryptoKey/ckxk-im-CryptoKey`（带 `.sig` 与 `MANIFEST.json`） |
 | AI 只读入口 | `/ckx/key/llms.txt` · `/ckx/key/llms-full.txt` · `/ckx/key/llms.en.txt` |
 
 联调窗口与 SLA 走商务渠道（本页不承诺响应时间）。

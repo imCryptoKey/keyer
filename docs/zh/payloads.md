@@ -1,6 +1,6 @@
 # CKX-K 二维码载荷与 F1 信封（v0.4 实现口径）
 
-> 适用：`ckxk-keyer.html`（单文件离线版）与将要接入的 RP / 官网 Keyer 页。
+> 适用：`ckxk-im-CryptoKey.html`（单文件离线版）与将要接入的 RP / 官网 im-CryptoKey 页。
 > 冻结字节规范见 `CKX-K-协议-v0.4.md` §3 / §7；本文件只定义**传输外壳**（二维码里放什么）。
 > 状态：草案。**信封 `CKXKE1` 尚未并入协议正文**，下一步随 v0.5 一起冻结。
 
@@ -10,10 +10,10 @@
 
 | 模式 | 谁证明「这个 challenge 来自该站点」 | `envSig` |
 |---|---|---|
-| **F1 气隙**（`file://` 单文件、扫码） | RP 私钥签的 **F1 信封**，Keyer 用**独立配对**得到的 RP 公钥验签 | **必须有** |
+| **F1 气隙**（`file://` 单文件、扫码） | RP 私钥签的 **F1 信封**，im-CryptoKey 用**独立配对**得到的 RP 公钥验签 | **必须有** |
 | **F2 直连**（https 网页版，同源） | 浏览器同源策略 + `origin` 绑定（签名里已含规范 origin） | 可省略 |
 
-`file://` 的 Origin 是 `null`，**只允许 F1**：Keyer 遇到没有 `envSig` 的载荷必须拒绝（不得「放行 null」）。
+`file://` 的 Origin 是 `null`，**只允许 F1**：im-CryptoKey 遇到没有 `envSig` 的载荷必须拒绝（不得「放行 null」）。
 
 ---
 
@@ -49,7 +49,7 @@
 - `challenge := nonce`（注册专用等价关系，见协议 §3.1），**不得**另生成。
 - `sid` 只出现在载荷与 RP 内部绑定，不进 `M`；RP 必须校验它与会话/账号/用途一致且一次性。
 
-Keyer 回传：
+im-CryptoKey 回传：
 
 ```json
 {"ckxk":"enroll-resp","v":4,"kind":1,"sid":"<echo>","credId":"<16B base64url>",
@@ -63,7 +63,7 @@ Keyer 回传：
  "challenge":"<32B base64url>","envSig":"<64B base64url>"}
 ```
 
-Keyer 回传：
+im-CryptoKey 回传：
 
 ```json
 {"ckxk":"login-resp","v":4,"kind":2,"credId":"<16B base64url>","sig":"<64B base64url>"}
@@ -118,7 +118,7 @@ const r = await verifyEnrollment({ publicKeyRaw: pub, credId, rpId, origin, nonc
 
 - 二维码**不得**自带「可信 RP 公钥」；信任只能来自首次配对的人工核对。
 - 同一账号同一时刻只允许**一把** active 凭据；已有 active 时首注必须拒绝或改走换钥。
-- 回传内容**永不含私钥**；私钥只在 Keyer 内存与 SAFE v2 加密容器里。
+- 回传内容**永不含私钥**；私钥只在 im-CryptoKey 内存与 SAFE v2 加密容器里。
 - 恢复备份 ≠ RP 已撤销；UI 必须显示「待 RP 确认撤销」，未确认前不得标为可用。
 
 ## 附：可选字段 `totp`（2026-12-08）
@@ -130,7 +130,7 @@ const r = await verifyEnrollment({ publicKeyRaw: pub, credId, rpId, origin, nonc
  "pub":"<32B base64url>","label":"Your App","totp":"JBSWY3DPEHPK3PXP"}
 ```
 
-- 用途：密钥器「密钥」首屏为每个已配对站点显示 **RFC 6238 6 位/30 秒** 动态码，给用户一个"看得见会变"的确认信号。
+- 用途：im-CryptoKey「密钥」首屏为每个已配对站点显示 **RFC 6238 6 位/30 秒** 动态码，给用户一个"看得见会变"的确认信号。
 - 与签名登录**互相独立**：不给 `totp` 不影响 enroll/login；给了也只是本地计算，不上传。
 - 站点若同时校验动态码，请按 RFC 6238（SHA-1 / 6 位 / 30 秒）实现，并允许 ±1 个窗口漂移。
 
